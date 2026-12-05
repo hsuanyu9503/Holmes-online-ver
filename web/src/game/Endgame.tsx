@@ -1,9 +1,9 @@
 // P3-3：討論、等待投票、秘密投票與決選、投票結果、揭曉臥底、臥底猜題、結算。
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Command, View } from '../../../packages/game-core/src/index.ts';
 import { HoldBox } from './Hold.tsx';
 import { SecretContent } from './secret.tsx';
-import { Board, ClueLog, Clock, StepPill, Tally, cellCode, seatName, variant } from './parts.tsx';
+import { Board, ClueLog, Clock, StepPill, Tally, cellCode, seatName, useWide, variant } from './parts.tsx';
 import { MiniDice } from './Dice3D.tsx';
 import { useTurnAlert } from './turn-alert.tsx';
 
@@ -43,6 +43,27 @@ function Reference({ view, open = false }: { view: View; open?: boolean }) {
   );
 }
 
+/** 左右兩欄：left 在寬螢幕時固定在左側；手機時與右欄依 o1…o9 混排。 */
+function Stage({ left, children }: { left?: ReactNode; children: ReactNode }) {
+  return <div className="stage"><div className="col sticky">{left}</div><div className="col">{children}</div></div>;
+}
+
+/** 寬螢幕左欄：情報卡與線索紀錄直接展開 */
+function RefLeft({ view }: { view: View }) {
+  const rd = view.round!;
+  if (!useWide()) return null;
+  return <>
+    {rd.cells && <div className="o9" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}><Board title={rd.deckTitle} cells={rd.cells} /></div>}
+    {rd.clues && rd.clues.length > 0 && <div className="panel o9"><h3>線索紀錄</h3><ClueLog members={view.members} clues={rd.clues} mySeat={view.you.seat} /></div>}
+  </>;
+}
+
+/** 手機：可收合的參考資料 */
+function RefPhone({ view, open = false, o = 'o9' }: { view: View; open?: boolean; o?: string }) {
+  if (useWide()) return null;
+  return <div className={o}><Reference view={view} open={open} /></div>;
+}
+
 function MySecret({ view }: { view: View }) {
   return inRound(view) ? <HoldBox size="slim" label="按住查看身分與代號"><SecretContent view={view} compact /></HoldBox> : null;
 }
@@ -54,8 +75,8 @@ function Discussion({ view, send, now }: P) {
   const d = rd.discussion!;
   const mode = view.settings.mode;
   return (
-    <>
-      <div className="turnbar">
+    <Stage left={<RefLeft view={view} />}>
+      <div className="turnbar o1">
         <div className="who">
           <small>{d.paused ? '主控已暫停討論' : d.endsAt ? '討論時間' : '手動結束'}</small>
           <b>{d.paused ? '討論已暫停' : mode === 'text' ? '在聊天室討論誰最可疑' : mode === 'voice' ? '語音討論中' : '請大家面對面討論'}</b>
@@ -64,12 +85,12 @@ function Discussion({ view, send, now }: P) {
         {d.paused && d.remainingMs !== null && <div className="clock"><small>剩餘</small><b>{fmt(d.remainingMs)}</b></div>}
       </div>
       {view.you.isHost && d.endsAt === null && !d.paused && (
-        <button type="button" className="btn-gold btn-block" onClick={() => send({ type: 'controlDiscussion', action: 'end' })}>結束討論，開始投票</button>
+        <button type="button" className="btn-gold btn-block o2" onClick={() => send({ type: 'controlDiscussion', action: 'end' })}>結束討論，開始投票</button>
       )}
-      {mode === 'text' && <Chat view={view} send={send} />}
-      <MySecret view={view} />
-      <Reference view={view} open={mode !== 'text'} />
-    </>
+      {mode === 'text' && <div className="o3"><Chat view={view} send={send} /></div>}
+      <div className="o4"><MySecret view={view} /></div>
+      <RefPhone view={view} open={mode !== 'text'} o="o5" />
+    </Stage>
   );
 }
 
@@ -126,14 +147,14 @@ function Chat({ view, send }: { view: View; send: Send }) {
 
 function VotePending({ view, send }: P) {
   return (
-    <>
-      <StepPill n={1}>討論結束，準備投票</StepPill>
+    <Stage left={<RefLeft view={view} />}>
+      <div className="o1" style={{ display: 'flex', justifyContent: 'center' }}><StepPill n={1}>討論結束，準備投票</StepPill></div>
       {view.you.isHost
-        ? <button type="button" className="btn-gold btn-block" onClick={() => send({ type: 'startVote' })}>開始投票</button>
-        : <div className="banner" style={{ textAlign: 'center' }}>等待主控開始投票…</div>}
-      <MySecret view={view} />
-      <Reference view={view} open />
-    </>
+        ? <button type="button" className="btn-gold btn-block o2" onClick={() => send({ type: 'startVote' })}>開始投票</button>
+        : <div className="banner o2" style={{ textAlign: 'center' }}>等待主控開始投票…</div>}
+      <div className="o3"><MySecret view={view} /></div>
+      <RefPhone view={view} open o="o4" />
+    </Stage>
   );
 }
 
@@ -159,9 +180,9 @@ function Vote({ view, send, now }: P) {
   };
 
   return (
-    <>
+    <Stage left={<RefLeft view={view} />}>
       {alert}
-      <div className="turnbar">
+      <div className="turnbar o1">
         <div className="who">
           <small>{second ? '第一輪平手，只能在並列的人之中選' : '每人一票，不能投自己，投了不能改'}</small>
           <b className="progress">已投 {v.cast}／{v.expected}</b>
@@ -170,11 +191,11 @@ function Vote({ view, send, now }: P) {
       </div>
 
       {inRound(view) && (voted ? (
-        <div className="banner voted" style={{ textAlign: 'center' }}>
+        <div className="banner voted o2" style={{ textAlign: 'center' }}>
           {mine !== null ? `你投給了 ${seatName(view.members, mine)}` : '你已經投票'}，等待其他人…
         </div>
       ) : (
-        <div className="panel">
+        <div className="panel o2">
           <h3>{second ? '決選：選出臥底' : '你覺得誰是臥底？'}</h3>
           <div className="votes" role="radiogroup" aria-label="投票對象">
             {rd.seats.map((s) => {
@@ -193,13 +214,13 @@ function Vote({ view, send, now }: P) {
           <p className="hint" style={{ textAlign: 'center' }}>選票不會公開，大家只會看到各座位的得票數。</p>
         </div>
       ))}
-      {!inRound(view) && <div className="banner" style={{ textAlign: 'center' }}>投票進行中，你這一輪沒有參與。</div>}
+      {!inRound(view) && <div className="banner o2" style={{ textAlign: 'center' }}>投票進行中，你這一輪沒有參與。</div>}
       {second && rd.tally1 && (
-        <div className="panel"><h3>第一輪得票</h3><Tally members={view.members} seats={rd.seats} tally={rd.tally1} /></div>
+        <div className="panel o3"><h3>第一輪得票</h3><Tally members={view.members} seats={rd.seats} tally={rd.tally1} /></div>
       )}
-      <MySecret view={view} />
-      <Reference view={view} />
-    </>
+      <div className="o4"><MySecret view={view} /></div>
+      <RefPhone view={view} o="o5" />
+    </Stage>
   );
 }
 
@@ -290,9 +311,13 @@ function Guess({ view, send, now }: P) {
   const run = async (cmd: Command) => { setBusy(true); await send(cmd); setBusy(false); };
 
   return (
-    <>
+    <Stage left={isSpy ? (
+      <div className="o3" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <Board title={rd.deckTitle} cells={cells} selected={pick} onSelect={setPick} />
+      </div>
+    ) : <RefLeft view={view} />}>
       {alert}
-      <div className={`turnbar${isSpy ? ' mine' : ''}`}>
+      <div className={`turnbar o1${isSpy ? ' mine' : ''}`}>
         <div className="who">
           <small>{caught ? '猜中就反殺' : '臥底已獲勝，猜猜看機密情報'}</small>
           <b>{isSpy ? '輪到你猜題' : `${seatName(view.members, spySeat)} 正在猜題`}</b>
@@ -301,24 +326,25 @@ function Guess({ view, send, now }: P) {
       </div>
       {isSpy ? (
         <>
-          <StepPill n={1}>點一格，猜出機密情報</StepPill>
-          <Board title={rd.deckTitle} cells={cells} selected={pick} onSelect={setPick} />
+          <div className="o2" style={{ display: 'flex', justifyContent: 'center' }}><StepPill n={1}>點一格，猜出機密情報</StepPill></div>
+          <div className="o4" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
           <button type="button" className="btn-gold btn-block" disabled={pick === null || busy}
             onClick={() => pick !== null && confirm(`確定猜 ${cellCode(pick)}「${cells[pick]}」？只能猜一次。`) && run({ type: 'submitGuess', cellIndex: pick })}>
             {pick === null ? '先點選一格' : `確定猜 ${cellCode(pick)}「${cells[pick]}」`}
           </button>
           <button type="button" className="btn-line btn-block" disabled={busy}
             onClick={() => confirm('確定放棄猜題？放棄等同猜錯。') && run({ type: 'skipGuess' })}>放棄猜題</button>
-          {rd.clues && <div className="panel"><h3>線索紀錄</h3><ClueLog members={view.members} clues={rd.clues} mySeat={view.you.seat} /></div>}
+          </div>
+          {rd.clues && <div className="panel o5"><h3>線索紀錄</h3><ClueLog members={view.members} clues={rd.clues} mySeat={view.you.seat} /></div>}
         </>
       ) : (
         <>
-          <div className="banner" style={{ textAlign: 'center' }}>等待臥底猜題…</div>
-          <MySecret view={view} />
-          <Reference view={view} open />
+          <div className="banner o2" style={{ textAlign: 'center' }}>等待臥底猜題…</div>
+          <div className="o3"><MySecret view={view} /></div>
+          <RefPhone view={view} open o="o4" />
         </>
       )}
-    </>
+    </Stage>
   );
 }
 
@@ -341,42 +367,41 @@ function Answer({ view, send }: { view: View; send: Send }) {
   const myWin = inRound(view) ? ((view.you.role === 'agent') === (rd.ending === 'agents')) : null;
 
   return (
-    <>
-      <div className="ending"><img src={end.img} alt={end.title} /></div>
-      <div className={`verdict show ${end.cls}`} role="status">
+    <Stage left={<>
+      <div className="ending o1"><img src={end.img} alt={end.title} /></div>
+      <div className={`verdict show o2 ${end.cls}`} role="status">
         <small>{myWin === null ? '本輪結果' : myWin ? '你們贏了' : '你們輸了'}</small>
         <b>{end.title}</b>
       </div>
-
-      <div className="panel facts">
+      <div className="o5" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <Board title={rd.deckTitle} cells={cells} answerIndex={ai} guessIndex={g?.cellIndex ?? null} />
+      </div>
+    </>}>
+      <div className="panel facts o3">
         <div><span>臥底</span><b>{seatName(view.members, spySeat)}</b></div>
         <div><span>機密代號</span><b>{rd.secretCode}{ai !== undefined ? `「${cells[ai]}」` : ''}</b></div>
         <div><span>骰值</span><b>{rd.dice ? <MiniDice dice={rd.dice} /> : '—'}</b></div>
         <div><span>投票</span><b>{r ? outcomeText(view) : '—'}</b></div>
         <div><span>臥底猜題</span><b>{!g || g.how === 'timeout' ? '逾時未猜' : g.how === 'skipped' ? '放棄' : `${cellCode(g.cellIndex!)}「${cells[g.cellIndex!]}」${g.cellIndex === ai ? ' ✓ 猜中' : ' ✗ 猜錯'}`}</b></div>
       </div>
-
       {view.you.isHost
-        ? <button type="button" className="btn-gold btn-block" onClick={() => send({ type: 'nextRound' })}>下一輪</button>
-        : <div className="banner" style={{ textAlign: 'center' }}>等待主控開始下一輪…</div>}
-
-      <Board title={rd.deckTitle} cells={cells} answerIndex={ai} guessIndex={g?.cellIndex ?? null} />
-
+        ? <button type="button" className="btn-gold btn-block o4" onClick={() => send({ type: 'nextRound' })}>下一輪</button>
+        : <div className="banner o4" style={{ textAlign: 'center' }}>等待主控開始下一輪…</div>}
       {rd.tally1 && (
-        <div className="panel">
+        <div className="panel o6">
           <h3>{rd.tally2 ? '第一輪得票' : '得票數'}</h3>
           <Tally members={view.members} seats={rd.seats} tally={rd.tally1} highlight={rd.tally2 ? null : r?.identifiedSeat} />
           {rd.tally2 && <><h3>決選得票</h3><Tally members={view.members} seats={tiedOf(rd.tally1)} tally={rd.tally2} highlight={r?.identifiedSeat} /></>}
         </div>
       )}
-      {rd.clues && rd.clues.length > 0 && <div className="panel"><h3>線索回顧</h3><ClueLog members={view.members} clues={rd.clues} mySeat={view.you.seat} /></div>}
+      {rd.clues && rd.clues.length > 0 && <div className="panel o7"><h3>線索回顧</h3><ClueLog members={view.members} clues={rd.clues} mySeat={view.you.seat} /></div>}
       {rd.chat && rd.chat.length > 0 && (
-        <details className="panel ref"><summary>聊天紀錄（{rd.chat.length} 則）</summary>
+        <details className="panel ref o8"><summary>聊天紀錄（{rd.chat.length} 則）</summary>
           <div className="chat ref-body"><div className="msgs">{rd.chat.map((m) => (
             <div key={m.id} className={`bubble${m.seat === view.you.seat ? ' me' : ''}`}>{m.seat !== view.you.seat && <span className="n">{seatName(view.members, m.seat)}</span>}{m.text}</div>
           ))}</div></div>
         </details>
       )}
-    </>
+    </Stage>
   );
 }

@@ -145,14 +145,16 @@ function Lobby({ view, send, serverNow, toast }: { view: View; send: Send; serve
   const hostOnly = view.members.find((m) => m.status === 'host_only');
 
   return (
-    <div className="screen">
+    <div className="screen mid">
       <Plaque>等待區</Plaque>
       <div className="summary">
         <span>{MODE_NAME[s.mode]}</span><span>{HOST_MODE_NAME[s.hostMode]}</span><span>討論 {discussionText(s.discussionSeconds)}</span>
       </div>
 
 
-      <div className="panel">
+      <div className="stage">
+      <div className="col">
+      <div className="panel o1">
         <h3>座位（{playing.length} / 8）</h3>
         <div className="seats">
           {seats.map((m, i) => m ? (
@@ -171,13 +173,14 @@ function Lobby({ view, send, serverNow, toast }: { view: View; send: Send; serve
       </div>
 
       {me.status === 'playing' && (
-        <button type="button" className={me.ready ? 'btn-line btn-block' : 'btn-gold btn-block'}
+        <button type="button" className={`${me.ready ? 'btn-line' : 'btn-gold'} btn-block o2`}
           onClick={() => send({ type: 'setReady', ready: !me.ready })}>{me.ready ? '取消準備' : '準備好了'}</button>
       )}
-      {me.status === 'waiting' && <div className="banner">座位已滿或遊戲已開始，你會在下一輪加入遊戲。</div>}
-
+      {me.status === 'waiting' && <div className="banner o2">座位已滿或遊戲已開始，你會在下一輪加入遊戲。</div>}
+      </div>
+      <div className="col">
       {view.you.isHost && (
-        <div className="panel">
+        <div className="panel o3">
           <h3>開始遊戲</h3>
           {allReady ? (
             <button type="button" className="btn-gold btn-block" onClick={() => send({ type: 'startRound' })}>開始任務</button>
@@ -195,7 +198,9 @@ function Lobby({ view, send, serverNow, toast }: { view: View; send: Send; serve
         </div>
       )}
 
-      <ShareSheet code={view.code} onToast={toast} />
+      <div className="o4"><ShareSheet code={view.code} onToast={toast} /></div>
+      </div>
+      </div>
     </div>
   );
 }
