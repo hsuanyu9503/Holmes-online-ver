@@ -25,7 +25,8 @@ const ERRORS: Record<string, string> = {
   OFFLINE: '連線中斷，請稍後再試',
   TIMEOUT: '伺服器沒有回應，請再試一次',
   SDK: '語音元件載入失敗，請檢查網路後再試',
-  MIC_DENIED: '沒有麥克風權限：請在瀏覽器網址列允許麥克風',
+  MIC_DENIED: '沒有麥克風權限，已改為「只聽」。若要發言，請在瀏覽器網址列允許麥克風，再取消勾選「我沒有麥克風」',
+  MIC_MISSING: '找不到可用的麥克風，已改為「只聽」',
 };
 export const voiceError = (code: string) => ERRORS[code] ?? `語音連線失敗（${code}）`;
 
@@ -56,7 +57,7 @@ export const useVoiceApi = () => useContext(VoiceCtx);
 
 const seatOf = (identity: string) => { const m = /^seat-(\d)$/.exec(identity); return m ? Number(m[1]) : null; };
 
-export function VoiceProvider({ conn, view, children }: { conn: RoomConnection; view: View; children: ReactNode }) {
+export function VoiceProvider({ conn, view, send, children }: { conn: RoomConnection; view: View; send: (cmd: any, okText?: string) => Promise<boolean>; children: ReactNode }) {
   const open = view.settings.mode === 'voice' && VOICE_PHASES.includes(view.phase);
   const [state, setState] = useState<VoiceState>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +72,8 @@ export function VoiceProvider({ conn, view, children }: { conn: RoomConnection; 
   const autoMic = useRef(false);
   const audios = useRef<HTMLDivElement | null>(null);
   const roomKey = useRef<string | null>(null);
+  const sendRef = useRef(send); sendRef.current = send;
+  const inRoundRef = useRef(false); inRoundRef.current = view.you.role !== undefined;
 
   const refreshPresent = useCallback(() => {
     const r = room.current;
@@ -99,7 +102,13 @@ export function VoiceProvider({ conn, view, children }: { conn: RoomConnection; 
       setError(null);
     } catch (e: any) {
       setMicOn(false);
-      setError(voiceError(e?.name === 'NotAllowedError' ? 'MIC_DENIED' : String(e?.message ?? e)));
+      // 拒絕麥克風權限或沒有麥克風：自動改為「只聽」（輪到時自動略過）
+      if (e?.name === 'NotAllowedError' || e?.name === 'NotFoundError' || e?.name === 'NotReadableError') {
+        setError(voiceError(e.name === 'NotAllowedError' ? 'MIC_DENIED' : 'MIC_MISSING'));
+        if (inRoundRef.current) void sendRef.current({ type: 'setNoMic', noMic: true });
+      } else {
+        setError(voiceError(String(e?.message ?? e)));
+      }
     }
   }, []);
 
@@ -154,11 +163,14 @@ export function VoiceProvider({ conn, view, children }: { conn: RoomConnection; 
       .on(E.TrackMuted, () => setMicOn(micEnabled()))
       .on(E.TrackUnmuted, () => setMicOn(micEnabled()))
       .on(E.AudioPlaybackStatusChanged, () => setAudioBlocked(!r.canPlaybackAudio))
-      .on(E.Disconnected, () => {
+      .on(E.Disconnected, (reason: number) => {
         if (room.current !== r) return;
         cleanup();
         setState('idle');
-        void conn.voice('left');
+        // 同一身分在另一個分頁加入語音（LiveKit 踢掉舊連線）：不要回報離開，避免伺服器以為這個座位不在語音房
+        const dup = L.DisconnectReason && reason === L.DisconnectReason.DUPLICATE_IDENTITY;
+        if (dup) setError('你在另一個分頁或裝置加入了語音，這裡已中斷。');
+        else void conn.voice('left');
       });
     try {
       await r.connect(res.url, res.token, { autoSubscribe: true });

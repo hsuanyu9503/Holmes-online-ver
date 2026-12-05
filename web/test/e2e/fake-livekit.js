@@ -6,6 +6,7 @@ export const RoomEvent = {
   AudioPlaybackStatusChanged: 'aps', Disconnected: 'dc',
 };
 export const Track = { Source: { Microphone: 'microphone' } };
+export const DisconnectReason = { CLIENT_INITIATED: 1, DUPLICATE_IDENTITY: 2, ROOM_DELETED: 5 };
 const b64 = (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return atob(s); };
 export class Room {
   constructor() {
@@ -14,6 +15,7 @@ export class Room {
     lp.getTrackPublication = () => lp.pub;
     lp.setMicrophoneEnabled = async (on) => {
       if (on && !lp.permissions.canPublish) throw new Error('insufficient permissions to publish');
+      if (on && window.__lkDenyMic) { const e = new Error('Permission denied'); e.name = 'NotAllowedError'; throw e; }
       lp.pub = on ? { isMuted: false, track: {} } : null;
       window.__lk.mic = on;
     };

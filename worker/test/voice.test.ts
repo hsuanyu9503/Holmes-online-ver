@@ -266,3 +266,19 @@ test('V6 文字模式不呼叫 LiveKit；快捷訊號只在語音模式廣播', 
     assert.deepEqual(v.ws.h.last('signal'), { t: 'signal', seat: 2, signal: 'cant_hear' });
   } finally { v.restore(); }
 });
+
+test('V7 同一身分另開分頁：舊分頁回報離開後，說完仍會收回發言權', async () => {
+  const h = new VoiceHarness();
+  try {
+    await h.setup();
+    await h.toClue();
+    const seat = h.view().round.clue.currentSeat as number;
+    const id = h.idOfSeat(seat);
+    await h.voice(id, 'token'); await h.voice(id, 'joined');
+    await h.cmd(id, { type: 'startSpeaking' });
+    await h.voice(id, 'left'); // 舊分頁被 LiveKit 踢掉後回報離開（新分頁仍在語音房）
+    const mark = h.calls.length;
+    await h.cmd(id, { type: 'completeSpoken' });
+    assert.deepEqual(h.roles(mark), [[`seat-${seat}`, false]]);
+  } finally { h.restore(); }
+});

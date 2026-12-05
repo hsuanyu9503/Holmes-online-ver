@@ -142,3 +142,11 @@ details.advanced[open] summary { margin-bottom: var(--space-3); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* 回座申請（所有畫面上方） */
+.reclaim-pop { position: fixed; top: 40px; left: 50%; transform: translateX(-50%); z-index: 55; width: min(94vw, 520px); display: flex; flex-direction: column; gap: 8px; }
+.reclaim-item { display: flex; align-items: center; gap: 12px; padding: 0.7em 0.9em; border-radius: var(--radius-md); border: 1.5px solid var(--gold-hi); background: rgba(10, 34, 38, 0.97); box-shadow: var(--shadow-panel); }
+.reclaim-item > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.reclaim-item b { font-weight: 400; color: var(--gold-hi); }
+.reclaim-item small { color: var(--muted); font-size: 12px; }
+.reclaim-item button { flex: none; padding: 0.45em 1.3em; min-height: 44px; font-size: 16px; }

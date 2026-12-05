@@ -55,7 +55,7 @@ export function InGame({ view, send, serverNow, conn, signals }: Props) {
   else body = <Endgame view={view} send={send} now={now} />;
 
   return (
-    <VoiceProvider conn={conn} view={view}>
+    <VoiceProvider conn={conn} view={view} send={send}>
       <div className="screen">
         <Plaque>{PHASE_NAME[shownPhase] ?? shownPhase}</Plaque>
         {rd && <div className="summary"><span>第 {rd.number} 輪</span><span>{rd.seats.length} 人參與</span></div>}
