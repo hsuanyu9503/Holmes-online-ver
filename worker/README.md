@@ -38,6 +38,8 @@ npm run typecheck
 
 ## 部署到 Cloudflare（免費方案，不需綁卡）
 
+**第一次部署請看完整圖文步驟：[`docs/cloudflare-deploy.md`](../docs/cloudflare-deploy.md)**。以下為摘要。
+
 1. 註冊 Cloudflare 帳號，安裝依賴：`npm install`（在專案根目錄）
 2. 登入：`npx wrangler login`
 3. 設定 token 密鑰（至少 32 字元的隨機字串，只需做一次）：
