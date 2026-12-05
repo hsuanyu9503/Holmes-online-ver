@@ -8,6 +8,7 @@ import {
   type Command, type Effect, type Result, type Settings, type State,
 } from '../../packages/game-core/src/index.ts';
 import { cryptoRng } from './crypto-rng.ts';
+import { VoiceController } from './voice/controller.ts';
 import type { Env } from './index.ts';
 
 /** 允許玩家從 WebSocket 送出的指令（系統指令與加入流程不在此列）。 */
@@ -24,12 +25,14 @@ const MAX_REQUESTS_KEPT = 50;
 
 export type ClientMessage =
   | { t: 'cmd'; cmd: Command; requestId?: string; expectedVersion?: number }
+  | { t: 'voice'; op: 'token' | 'joined' | 'left'; id?: string }
   | { t: 'ping' };
 
 export type ServerMessage =
   | { t: 'state'; view: ReturnType<typeof project> }
   | { t: 'ack'; requestId?: string; result: Result }
   | { t: 'signal'; seat: number; signal: string }
+  | { t: 'voice'; id?: string; [k: string]: unknown }
   | { t: 'pong'; serverNow: number }
   | { t: 'error'; error: string }
   | { t: 'closed' };
@@ -44,10 +47,12 @@ export class GameRoom {
   private rate = new Map<WebSocket, { windowStart: number; count: number }>();
   /** 測試可替換時鐘 */
   now: () => number = () => Date.now();
+  voice: VoiceController;
 
   constructor(ctx: DurableObjectState, env: Env) {
     this.ctx = ctx;
     this.env = env;
+    this.voice = new VoiceController(ctx.storage, env, () => this.now());
     void this.ctx.blockConcurrencyWhile(() => this.load());
   }
 
@@ -138,16 +143,43 @@ export class GameRoom {
     try { msg = JSON.parse(text); } catch { return this.send(ws, { t: 'error', error: 'BAD_JSON' }); }
 
     if (msg.t === 'ping') return this.send(ws, { t: 'pong', serverNow: this.now() });
+    if (msg.t === 'voice') return this.onVoice(ws, playerId, msg);
     if (msg.t !== 'cmd' || !msg.cmd || typeof msg.cmd.type !== 'string' || !CLIENT_COMMANDS.has(msg.cmd.type)) {
       return this.send(ws, { t: 'error', error: 'BAD_COMMAND' });
     }
     const requestId = typeof msg.requestId === 'string' ? msg.requestId.slice(0, 64) : undefined;
     const expectedVersion = typeof msg.expectedVersion === 'number' ? msg.expectedVersion : undefined;
     // 先回覆 ack，再處理效果（例如關房會關閉連線，必須讓發出者先收到結果）
-    const { result, effects } = await this.applyDeferred(playerId, msg.cmd, requestId, expectedVersion);
+    const { result, effects, changed } = await this.applyDeferred(playerId, msg.cmd, requestId, expectedVersion);
     this.send(ws, { t: 'ack', requestId, result });
     if (!result.ok && result.error === 'STALE') this.sendTo(ws, playerId);
+    if (changed) await this.syncVoice();
     await this.handleEffects(effects);
+  }
+
+  // ───────── 語音 ─────────
+
+  private async onVoice(ws: WebSocket, playerId: string, msg: { op: string; id?: string }) {
+    const id = typeof msg.id === 'string' ? msg.id.slice(0, 32) : undefined;
+    const s = this.state;
+    if (!s || !s.members[playerId]) return this.send(ws, { t: 'voice', id, ok: false, error: 'NOT_MEMBER' });
+    if (msg.op === 'token') {
+      const res = await this.voice.issueToken(s, playerId, s.members[playerId].name);
+      return this.send(ws, { t: 'voice', id, ...res });
+    }
+    if (msg.op === 'joined') { await this.voice.joined(s, playerId); return this.send(ws, { t: 'voice', id, ok: true }); }
+    if (msg.op === 'left') { await this.voice.left(s, playerId); return this.send(ws, { t: 'voice', id, ok: true }); }
+    this.send(ws, { t: 'voice', id, ok: false, error: 'BAD_OP' });
+  }
+
+  /** 語音模式（或剛離開語音模式）時，讓 LiveKit 權限跟上遊戲狀態。 */
+  private voiceTouched = false;
+  private async syncVoice() {
+    const s = this.state;
+    if (!s || s.settings.mode === 'voice' || this.voiceTouched) {
+      this.voiceTouched = !!s && s.settings.mode === 'voice';
+      await this.voice.sync(s).catch((e) => console.error('voice sync failed', String(e)));
+    }
   }
 
   async webSocketClose(ws: WebSocket) {
@@ -165,6 +197,7 @@ export class GameRoom {
     if (!att || !this.state) return;
     const others = this.ctx.getWebSockets(att.playerId).filter((x) => x !== ws && x.readyState === 1);
     if (others.length === 0 && this.state.members[att.playerId]?.online) {
+      if (this.state.settings.mode === 'voice') await this.voice.left(this.state, att.playerId).catch(() => undefined);
       await this.apply('system', { type: 'presence', playerId: att.playerId, online: false });
     }
   }
@@ -180,13 +213,14 @@ export class GameRoom {
   // ───────── 核心：套用指令 → 儲存 → 推送 → 重設計時 ─────────
 
   private async apply(actor: string, command: Command, requestId?: string, expectedVersion?: number): Promise<Result> {
-    const { result, effects } = await this.applyDeferred(actor, command, requestId, expectedVersion);
+    const { result, effects, changed } = await this.applyDeferred(actor, command, requestId, expectedVersion);
+    if (changed) await this.syncVoice();
     await this.handleEffects(effects);
     return result;
   }
 
-  private async applyDeferred(actor: string, command: Command, requestId?: string, expectedVersion?: number): Promise<{ result: Result; effects: Effect[] }> {
-    if (!this.state) return { result: { ok: false, error: 'PHASE' }, effects: [] };
+  private async applyDeferred(actor: string, command: Command, requestId?: string, expectedVersion?: number): Promise<{ result: Result; effects: Effect[]; changed: boolean }> {
+    if (!this.state) return { result: { ok: false, error: 'PHASE' }, effects: [], changed: false };
     const before = this.state;
     const out = reduce(before, { actor, command, requestId, expectedVersion }, { now: this.now(), rng: cryptoRng });
     if (out.state !== before) {
@@ -195,7 +229,7 @@ export class GameRoom {
       await this.persist();
       this.broadcast();
     }
-    return { result: out.result, effects: out.effects };
+    return { result: out.result, effects: out.effects, changed: out.state !== before };
   }
 
   private async handleEffects(effects: Effect[]) {
@@ -211,7 +245,7 @@ export class GameRoom {
         await this.ctx.storage.deleteAll();
         this.state = null;
       }
-      // voiceSpeakers / voiceEnd：P4 接上 VoiceProvider
+      // voiceSpeakers / voiceEnd：改由 syncVoice() 依狀態推導，不依賴效果事件
     }
   }
 

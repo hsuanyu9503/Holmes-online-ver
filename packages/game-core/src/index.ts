@@ -6,3 +6,4 @@ export { reduce, createRoom, nextDeadline, clueMs, T, LIMITS } from './reducer.t
 export type { CreateRoomInput } from './reducer.ts';
 export { project } from './project.ts';
 export type { View, YouView, RoundView, MemberView } from './project.ts';
+export * from './voice.ts';

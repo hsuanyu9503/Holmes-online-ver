@@ -11,15 +11,17 @@ import { SecretContent } from './secret.tsx';
 import { Endgame } from './Endgame.tsx';
 import { Board, ClueLog, Countdown, StepPill, seatName, variant } from './parts.tsx';
 import { useTurnAlert } from './turn-alert.tsx';
+import type { RoomConnection } from '../net/room-connection.ts';
+import { VoicePanel, VoiceProvider, useVoiceApi } from './voice.tsx';
 import './game.css';
 
 type Send = (cmd: Command, okText?: string) => Promise<boolean>;
-interface Props { view: View; send: Send; serverNow: () => number }
+interface Props { view: View; send: Send; serverNow: () => number; conn: RoomConnection; signals: { seat: number; signal: string; at: number }[] }
 
 const CLUE_MAX = 30;
 const len = (s: string) => [...s].length;
 
-export function InGame({ view, send, serverNow }: Props) {
+export function InGame({ view, send, serverNow, conn, signals }: Props) {
   const rd = view.round;
   const you = view.you;
   const inRound = you.role !== undefined;
@@ -53,12 +55,15 @@ export function InGame({ view, send, serverNow }: Props) {
   else body = <Endgame view={view} send={send} now={now} />;
 
   return (
-    <div className="screen">
-      <Plaque>{PHASE_NAME[shownPhase] ?? shownPhase}</Plaque>
-      {rd && <div className="summary"><span>第 {rd.number} 輪</span><span>{rd.seats.length} 人參與</span></div>}
-      {notice}
-      {body}
-    </div>
+    <VoiceProvider conn={conn} view={view}>
+      <div className="screen">
+        <Plaque>{PHASE_NAME[shownPhase] ?? shownPhase}</Plaque>
+        {rd && <div className="summary"><span>第 {rd.number} 輪</span><span>{rd.seats.length} 人參與</span></div>}
+        {notice}
+        <VoicePanel view={view} send={send} signals={signals} />
+        {body}
+      </div>
+    </VoiceProvider>
   );
 }
 
@@ -196,22 +201,29 @@ function ClueAction({ view, send, seconds }: { view: View; send: Send; seconds: 
       </div>
     );
   }
-  if (mode === 'voice') {
-    return (
-      <div className="panel">
-        <h3>口述你的線索</h3>
-        <p className="hint">{speaking ? '其他人正在聽你說，說完請按「說完了」。' : '按「開始說」後開麥口述，限時從輪到你時開始計算。'}</p>
-        {speaking
-          ? <button type="button" className="btn-gold btn-block" disabled={busy} onClick={() => run({ type: 'completeSpoken' })}>說完了</button>
-          : <button type="button" className="btn-gold btn-block" disabled={busy} onClick={() => run({ type: 'startSpeaking' })}>開始說</button>}
-      </div>
-    );
-  }
+  if (mode === 'voice') return <VoiceClueAction speaking={speaking} busy={busy} run={run} />;
   return (
     <div className="panel">
       <h3>直接說出你的線索</h3>
       <p className="hint">面對大家口述線索，說完按下面的按鈕換下一位。</p>
       <button type="button" className="btn-gold btn-block" disabled={busy} onClick={() => run({ type: 'completeSpoken' })}>說完了</button>
+    </div>
+  );
+}
+
+function VoiceClueAction({ speaking, busy, run }: { speaking: boolean; busy: boolean; run: (cmd: Command) => Promise<boolean> }) {
+  const v = useVoiceApi();
+  const joined = v?.state === 'connected';
+  return (
+    <div className="panel">
+      <h3>口述你的線索</h3>
+      {!joined && <p className="hint">請先按上方「點擊加入語音」，其他人才聽得到你。</p>}
+      <p className="hint">{speaking ? (v?.micOn ? '麥克風已開，其他人正在聽你說。說完請按「說完了」。' : '已開放發言，正在開啟麥克風…') : '按「開始說」後會自動開麥，其他人都會靜音。'}</p>
+      {speaking
+        ? <button type="button" className="btn-gold btn-block" disabled={busy}
+            onClick={async () => { await v?.setMic(false); await run({ type: 'completeSpoken' }); }}>說完了</button>
+        : <button type="button" className="btn-gold btn-block" disabled={busy}
+            onClick={async () => { v?.wantMic(); if (!(await run({ type: 'startSpeaking' }))) v?.cancelWant(); }}>開始說</button>}
     </div>
   );
 }

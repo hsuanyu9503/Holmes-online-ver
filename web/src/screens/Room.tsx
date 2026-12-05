@@ -50,7 +50,7 @@ export function Room({ code }: { code: string }) {
       <div className="corner-bar"><RulesButton />{view.phase !== 'lobby' && <SoundToggle />}</div>
       {view.phase === 'lobby'
         ? <Lobby view={view} send={send} serverNow={conn.serverNow.bind(conn)} toast={toast.show} />
-        : <InGame view={view} send={send} serverNow={conn.serverNow.bind(conn)} />}
+        : <InGame view={view} send={send} serverNow={conn.serverNow.bind(conn)} conn={conn} signals={snap.signals} />}
       {view.you.isHost && <HostToolbar view={view} send={send} />}
       {toast.node}
     </>

@@ -35,8 +35,10 @@ function Reference({ view, open = false }: { view: View; open?: boolean }) {
   return (
     <details className="panel ref" open={open}>
       <summary>情報卡與線索紀錄</summary>
-      {rd.cells && <Board title={rd.deckTitle} cells={rd.cells} />}
-      {rd.clues && rd.clues.length > 0 && <ClueLog members={view.members} clues={rd.clues} mySeat={view.you.seat} />}
+      <div className="ref-body">
+        {rd.cells && <Board title={rd.deckTitle} cells={rd.cells} />}
+        {rd.clues && rd.clues.length > 0 && <ClueLog members={view.members} clues={rd.clues} mySeat={view.you.seat} />}
+      </div>
     </details>
   );
 }
@@ -65,7 +67,6 @@ function Discussion({ view, send, now }: P) {
         <button type="button" className="btn-gold btn-block" onClick={() => send({ type: 'controlDiscussion', action: 'end' })}>結束討論，開始投票</button>
       )}
       {mode === 'text' && <Chat view={view} send={send} />}
-      {mode === 'voice' && <div className="banner" style={{ textAlign: 'center' }}>語音面板將於 P4 加入，目前請先用其他方式通話。</div>}
       <MySecret view={view} />
       <Reference view={view} open={mode !== 'text'} />
     </>
@@ -371,7 +372,7 @@ function Answer({ view, send }: { view: View; send: Send }) {
       {rd.clues && rd.clues.length > 0 && <div className="panel"><h3>線索回顧</h3><ClueLog members={view.members} clues={rd.clues} mySeat={view.you.seat} /></div>}
       {rd.chat && rd.chat.length > 0 && (
         <details className="panel ref"><summary>聊天紀錄（{rd.chat.length} 則）</summary>
-          <div className="chat"><div className="msgs">{rd.chat.map((m) => (
+          <div className="chat ref-body"><div className="msgs">{rd.chat.map((m) => (
             <div key={m.id} className={`bubble${m.seat === view.you.seat ? ' me' : ''}`}>{m.seat !== view.you.seat && <span className="n">{seatName(view.members, m.seat)}</span>}{m.text}</div>
           ))}</div></div>
         </details>

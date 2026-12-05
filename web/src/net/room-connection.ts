@@ -19,6 +19,7 @@ export class RoomConnection {
   private ws: WebSocket | null = null;
   private listeners = new Set<Listener>();
   private pendingAcks = new Map<string, (r: Result) => void>();
+  private pendingVoice = new Map<string, (r: any) => void>();
   private retry = 0;
   private stopped = false;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
@@ -57,6 +58,8 @@ export class RoomConnection {
       this.heartbeat = null;
       for (const resolve of this.pendingAcks.values()) resolve({ ok: false, error: 'STALE' });
       this.pendingAcks.clear();
+      for (const resolve of this.pendingVoice.values()) resolve({ ok: false, error: 'OFFLINE' });
+      this.pendingVoice.clear();
       if (this.stopped || this.snapshot.status === 'room_closed') return;
       if (e.code === 4000) return this.update({ status: 'room_closed' });
       this.update({ status: 'reconnecting' });
@@ -81,6 +84,9 @@ export class RoomConnection {
     } else if (m.t === 'ack') {
       const resolve = m.requestId ? this.pendingAcks.get(m.requestId) : undefined;
       if (resolve) { this.pendingAcks.delete(m.requestId); resolve(m.result); }
+    } else if (m.t === 'voice') {
+      const resolve = m.id ? this.pendingVoice.get(m.id) : undefined;
+      if (resolve) { this.pendingVoice.delete(m.id); resolve(m); }
     } else if (m.t === 'signal') {
       this.update({ signals: [...this.snapshot.signals.slice(-9), { seat: m.seat, signal: m.signal, at: Date.now() }] });
     } else if (m.t === 'pong') {
@@ -106,6 +112,16 @@ export class RoomConnection {
       setTimeout(() => {
         if (this.pendingAcks.delete(requestId)) resolve({ ok: false, error: 'STALE' });
       }, 8_000);
+    });
+  }
+
+  /** 語音：取得加入 token、回報已加入／已離開。 */
+  voice(op: 'token' | 'joined' | 'left'): Promise<{ ok: boolean; error?: string; [k: string]: any }> {
+    const id = `v${Date.now().toString(36)}${(this.reqSeq++).toString(36)}`;
+    return new Promise((resolve) => {
+      if (!this.raw({ t: 'voice', op, id })) return resolve({ ok: false, error: 'OFFLINE' });
+      this.pendingVoice.set(id, resolve);
+      setTimeout(() => { if (this.pendingVoice.delete(id)) resolve({ ok: false, error: 'TIMEOUT' }); }, 10_000);
     });
   }
 

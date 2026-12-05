@@ -12,9 +12,16 @@
     "run_worker_first": ["/api/*", "/ws/*"]
   },
   "durable_objects": {
-    "bindings": [{ "name": "GAME_ROOM", "class_name": "GameRoom" }]
+    "bindings": [
+      { "name": "GAME_ROOM", "class_name": "GameRoom" },
+      { "name": "VOICE_METER", "class_name": "VoiceMeter" }
+    ]
   },
   // 免費方案只支援 SQLite 儲存的 Durable Objects
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["GameRoom"] },
+    // P4：全站語音分鐘計量器
+    { "tag": "v2", "new_sqlite_classes": ["VoiceMeter"] }
+  ],
   "observability": { "enabled": true }
 }
