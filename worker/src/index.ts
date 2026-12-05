@@ -10,20 +10,47 @@
 
 import { isRoomCode, newPlayerId, newRoomCode, signToken, verifyToken } from './auth.ts';
 import type { Settings } from '../../packages/game-core/src/index.ts';
-import type { VoiceEnv } from './voice/controller.ts';
-import { currentAccount, handleAccount, loadDecks, type AccountEnv } from './account/account.ts';
+import { VOICE_BLOCK_AT, VOICE_LIMIT, monthKey, voiceConfigured, type VoiceEnv } from './voice/controller.ts';
+import { currentAccount, handleAccount, loadDecks, loginConfigured, type AccountEnv } from './account/account.ts';
 
 export { GameRoom } from './game-room.ts';
 export { VoiceMeter } from './voice/controller.ts';
 export { AccountStore } from './account/account.ts';
 
 export interface Env extends VoiceEnv, AccountEnv {
+  /** 部署時寫入的版本（git commit 前 7 碼）與時間 */
+  BUILD_SHA?: string;
+  BUILD_TIME?: string;
+  /** 營運狀態 API 的金鑰（選填） */
+  ADMIN_KEY?: string;
   GAME_ROOM: DurableObjectNamespace;
   TOKEN_SECRET: string;
   ASSETS?: Fetcher;
 }
 
 const NAME_MAX = 24;
+
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+/** 營運狀態：版本、語音分鐘數、各項設定是否完成。 */
+async function opsStatus(env: Env) {
+  const month = monthKey(Date.now());
+  let voiceMinutes = 0;
+  if (env.VOICE_METER) {
+    const r = await env.VOICE_METER.get(env.VOICE_METER.idFromName('global')).fetch(`https://meter/get?month=${month}`);
+    voiceMinutes = Math.round(((await r.json()) as { minutes: number }).minutes ?? 0);
+  }
+  return {
+    version: env.BUILD_SHA ?? 'dev', builtAt: env.BUILD_TIME ?? null,
+    voice: { configured: voiceConfigured(env), month, minutes: voiceMinutes, limit: VOICE_LIMIT, blockAt: VOICE_BLOCK_AT, ratio: Math.round((voiceMinutes / VOICE_LIMIT) * 1000) / 1000 },
+    login: { configured: loginConfigured(env) },
+  };
+}
 
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -59,6 +86,18 @@ export default {
     const path = url.pathname;
     if (!env.TOKEN_SECRET || env.TOKEN_SECRET.length < 32) return json({ error: 'SERVER_MISCONFIGURED' }, 500);
 
+
+    // ── 版本（部署後檢查、回退演練用） ──
+    if (path === '/api/version' && req.method === 'GET') {
+      return json({ version: env.BUILD_SHA ?? 'dev', builtAt: env.BUILD_TIME ?? null });
+    }
+
+    // ── 營運狀態（需 ADMIN_KEY；每週自動檢查用量） ──
+    if (path === '/api/ops/status' && req.method === 'GET') {
+      if (!env.ADMIN_KEY || env.ADMIN_KEY.length < 16) return json({ error: 'NOT_CONFIGURED' }, 404);
+      if (!safeEqual(bearer(req) ?? '', env.ADMIN_KEY)) return json({ error: 'FORBIDDEN' }, 403);
+      return json(await opsStatus(env));
+    }
 
     // ── 帳號與自訂題組（v1.2） ──
     if (path.startsWith('/api/auth/') || path === '/api/account' || path === '/api/decks' || path.startsWith('/api/decks/')) {

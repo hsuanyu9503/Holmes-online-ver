@@ -7,7 +7,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "tsx --test test/*.test.ts",
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "node ../scripts/deploy.mjs",
+    "deploy:staging": "node ../scripts/deploy.mjs --env staging"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

@@ -7,6 +7,7 @@ import { Home } from './screens/Home.tsx';
 import { Room } from './screens/Room.tsx';
 import { Decks } from './screens/Decks.tsx';
 import { PublicScreen } from './screens/PublicScreen.tsx';
+import { Privacy, Terms } from './screens/Legal.tsx';
 
 function App() {
   const route = matchRoute(usePath());
@@ -14,7 +15,9 @@ function App() {
     <div className="app">
       {route.name === 'room' ? <Room key={route.code} code={route.code} />
         : route.name === 'screen' ? <PublicScreen key={route.code} code={route.code} />
-          : route.name === 'decks' ? <Decks /> : <Home />}
+          : route.name === 'decks' ? <Decks />
+            : route.name === 'privacy' ? <Privacy />
+              : route.name === 'terms' ? <Terms /> : <Home />}
     </div>
   );
 }

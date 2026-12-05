@@ -1,0 +1,36 @@
+# 每週一早上（台灣時間 9:13）檢查正式網站是否正常、本月語音用量。
+# 語音用量達 80% 或網站連不上時，這個工作會失敗，GitHub 會寄 email 通知你。
+name: 用量檢查
+
+on:
+  schedule:
+    - cron: '13 1 * * 1'
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      URL: ${{ vars.PROD_URL }}
+      ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+    steps:
+      - name: 檢查
+        run: |
+          if [ -z "$URL" ] || [ -z "$ADMIN_KEY" ]; then
+            echo "::warning::尚未設定 PROD_URL 或 ADMIN_KEY（見 docs/operations.md）"; exit 0
+          fi
+          body=$(curl -fsS -H "Authorization: Bearer $ADMIN_KEY" "$URL/api/ops/status") || { echo "::error::網站無法連線或營運狀態 API 錯誤"; exit 1; }
+          echo "$body"
+          node -e '
+            const s = JSON.parse(process.argv[1]);
+            const pct = Math.round(s.voice.ratio * 100);
+            const lines = [
+              `## 606 情報局 用量（${s.voice.month}）`,
+              `- 版本：${s.version}（${s.builtAt ?? "-"}）`,
+              `- 語音：${s.voice.minutes} / ${s.voice.limit} 分鐘（${pct}%），達 ${s.voice.blockAt} 分鐘停止加入`,
+              `- Google 登入：${s.login.configured ? "已設定" : "未設定"}；語音：${s.voice.configured ? "已設定" : "未設定"}`,
+            ];
+            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+            if (pct >= 80) { console.log(`::error::本月語音已用 ${pct}%，接近免費上限`); process.exit(1); }
+          ' "$body"

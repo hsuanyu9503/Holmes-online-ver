@@ -11,7 +11,15 @@
     "dev:worker": "npm run dev -w @606/worker",
     "build": "npm run build -w @606/web",
     "deploy": "npm run build -w @606/web && npm run deploy -w @606/worker",
-    "typecheck": "npm run typecheck -w @606/game-core && npm run typecheck -w @606/worker",
-    "test": "npm test -w @606/game-core && npm test -w @606/worker && npm test -w @606/web"
+    "typecheck": "npm run typecheck -w @606/game-core && npm run typecheck -w @606/worker && npm run typecheck -w @606/web",
+    "test": "npm test -w @606/game-core && npm test -w @606/worker && npm test -w @606/web",
+    "e2e": "npm run e2e -w @606/web",
+    "deploy:staging": "npm run build -w @606/web && npm run deploy:staging -w @606/worker"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright": "^1.63.0",
+    "tsx": "^4.23.0",
+    "typescript": "^6.0.3"
   }
 }

@@ -16,7 +16,10 @@
 |---|---|
 | `npm install` | 安裝依賴 |
 | `npm test` | 執行所有測試 |
-| `npm run deploy` | 建置前端並部署到 Cloudflare |
+| `npm run deploy` | 建置前端並部署正式網站（合併 PR 後 GitHub 也會自動部署） |
+| `npm run deploy:staging` | 部署測試網站 `606-online-staging` |
+| `npm run typecheck` | 型別檢查（遊戲核心、Worker、前端） |
+| `npm run e2e` | 端對端測試（需先 `npx playwright install chromium`） |
 | `npm run dev:worker` ＋ `npm run dev:web` | 本機開發（兩個終端機） |
 
-部署教學：`docs/cloudflare-deploy.md`；Google 登入：`docs/google-login-setup.md`；語音設定：`docs/voice-setup.md`（驗證紀錄：`docs/voice-spike.md`）。
+部署教學：`docs/cloudflare-deploy.md`；營運（自動部署、回退、用量）：`docs/operations.md`；演練：`docs/rebuild-drill.md`；Google 登入：`docs/google-login-setup.md`；語音設定：`docs/voice-setup.md`（驗證紀錄：`docs/voice-spike.md`）。

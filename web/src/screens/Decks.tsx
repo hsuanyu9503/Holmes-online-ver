@@ -52,6 +52,7 @@ export function Decks() {
         <div className="panel">
           <h3>用 Google 登入</h3>
           <p className="hint">只有要建立或使用自訂題組的人需要登入。一般玩家加入房間不用登入。登入只會記錄你的 Google 顯示名稱。</p>
+          <p className="hint">登入即表示同意<a href="/terms" onClick={(e) => { e.preventDefault(); navigate('/terms'); }}>服務條款</a>與<a href="/privacy" onClick={(e) => { e.preventDefault(); navigate('/privacy'); }}>隱私權政策</a>。</p>
           {loginError && <p className="error" role="alert">{LOGIN_ERRORS[loginError] ?? '登入失敗，請再試一次。'}</p>}
           {inApp ? (
             <>
