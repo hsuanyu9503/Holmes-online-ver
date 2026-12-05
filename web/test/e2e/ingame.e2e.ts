@@ -130,7 +130,7 @@ try {
       await input.fill(turn === 0 ? '夜市一定有' : '甜的');
       await current!.page.getByRole('button', { name: '送出' }).click();
     }
-    await host.page.locator('.cluelog li .tag.done, .cluelog li .tag.miss').nth(turn).waitFor();
+    await host.page.locator('.cluelog li .tag.done, .cluelog li .tag.miss').nth(turn).waitFor({ state: 'attached' });
     if (turn === 1) {
       await host.page.getByText('主控略過').waitFor();
       // 重新整理後回到線索畫面，紀錄保留
@@ -141,10 +141,11 @@ try {
     }
   }
 
-  // ── 三位都完成 → 進入討論（P3-3 畫面佔位） ──
-  await host.page.getByText(/自由討論畫面將於 P3-3 完成/).waitFor();
+  // ── 三位都完成 → 進入討論，線索紀錄保留 ──
+  await host.page.getByText('在聊天室討論誰最可疑').waitFor();
+  await host.page.getByText('情報卡與線索紀錄').click();
   await host.page.getByText('甜的').waitFor();
-  await shot(host.page, '09-discussion-placeholder');
+  await shot(host.page, '09-discussion');
 
   // 桌面寬度：另開一局只看版面
   const desk = await player('desk', { width: 1280, height: 860 });

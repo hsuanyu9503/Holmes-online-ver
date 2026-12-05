@@ -6,7 +6,7 @@
 |---|---|---|
 | `packages/game-core` | P1 ✅ | 純 TypeScript 遊戲核心：狀態機、可見範圍投影、52 個黃金測試 |
 | `worker/` | P2 ✅（實機驗收通過） | Worker 與 GameRoom Durable Object、WebSocket、斷線重連、計時；`src/voice/` 為 P4 語音驗證 |
-| `web/` | P3-2 | React + Vite 前端：首頁、建房、加入、等待區、邀請分享、主控工具列；身分確認、3D 擲骰、按住看代號、情報卡、輪流線索、輪到你提示；`public/dev.html` 連線測試頁、`public/spike.html` 語音驗證頁 |
+| `web/` | P3-3 | React + Vite 前端：首頁、建房、加入、等待區、邀請分享、主控工具列；身分確認、3D 擲骰、按住看代號、情報卡、輪流線索、輪到你提示；聊天討論、秘密投票與決選、揭曉、猜題、結算、規則說明；`public/dev.html` 連線測試頁、`public/spike.html` 語音驗證頁 |
 
 規格文件放在 `docs/`：規格文件 v1.1、P0a 規則凍結文件 v1.0、架構討論稿 v0.2。視覺規範見「606 情報局」設計系統。
 

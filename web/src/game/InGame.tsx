@@ -7,8 +7,10 @@ import { PHASE_NAME } from '../net/messages.ts';
 import { Plaque, useNow } from '../ui/common.tsx';
 import { Dice3D, MiniDice } from './Dice3D.tsx';
 import { HoldBox, IdentityCard } from './Hold.tsx';
-import { Board, ClueLog, Countdown, StepPill, seatName } from './parts.tsx';
-import { SoundToggle, useTurnAlert } from './turn-alert.tsx';
+import { SecretContent } from './secret.tsx';
+import { Endgame } from './Endgame.tsx';
+import { Board, ClueLog, Countdown, StepPill, seatName, variant } from './parts.tsx';
+import { useTurnAlert } from './turn-alert.tsx';
 import './game.css';
 
 type Send = (cmd: Command, okText?: string) => Promise<boolean>;
@@ -17,18 +19,11 @@ interface Props { view: View; send: Send; serverNow: () => number }
 const CLUE_MAX = 30;
 const len = (s: string) => [...s].length;
 
-/** 身分卡用男版或女版：依玩家與輪次決定，不透露任何秘密。 */
-function variant(id: string, round: number) {
-  let h = round;
-  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return h % 2 ? 'f' : 'm';
-}
-
 export function InGame({ view, send, serverNow }: Props) {
   const rd = view.round;
   const you = view.you;
   const inRound = you.role !== undefined;
-  const now = useNow(serverNow, view.phase === 'identity' || view.phase === 'clue');
+  const now = useNow(serverNow, view.phase !== 'answer');
 
   // 骰值在擲骰 3 秒後才公布，4 秒就進入線索階段。看過翻滾的人多停留在骰子畫面約 2.6 秒，讓落地動畫播完。
   const sawSpin = useRef(false);
@@ -55,11 +50,10 @@ export function InGame({ view, send, serverNow }: Props) {
   else if (shownPhase === 'dossier') body = <Dossier view={view} />;
   else if (view.phase === 'identity') body = <Identity view={view} send={send} now={now} />;
   else if (view.phase === 'clue') body = <Clue view={view} send={send} now={now} />;
-  else body = <AfterClue view={view} />;
+  else body = <Endgame view={view} send={send} now={now} />;
 
   return (
     <div className="screen">
-      <SoundToggle />
       <Plaque>{PHASE_NAME[shownPhase] ?? shownPhase}</Plaque>
       {rd && <div className="summary"><span>第 {rd.number} 輪</span><span>{rd.seats.length} 人參與</span></div>}
       {notice}
@@ -123,25 +117,6 @@ function Identity({ view, send, now }: { view: View; send: Send; now: number }) 
 }
 
 // ───────── 擲骰 ─────────
-
-function SecretContent({ view, compact }: { view: View; compact?: boolean }) {
-  const you = view.you;
-  const diceOut = !!view.round?.dice;
-  if (you.role === 'agent') {
-    return <>
-      <div className="role">情報員{compact ? '' : '｜機密代號'}</div>
-      {you.secretCode
-        ? <div className="code gold-text">{you.secretCode}</div>
-        : <div className="msg"><b>骰子落定後公布</b></div>}
-    </>;
-  }
-  return <>
-    <div className="role">臥底</div>
-    {diceOut
-      ? <div className="msg"><b>機密代號不對你公開</b>{!compact && <span>請保持自然，假裝正在確認情報；<br />仔細聆聽其他情報員的發言。</span>}{compact && <span>仔細聆聽，找出機密情報。</span>}</div>
-      : <div className="msg"><b>骰子落定後公布</b></div>}
-  </>;
-}
 
 function Dossier({ view }: { view: View }) {
   const rd = view.round!;
@@ -238,21 +213,5 @@ function ClueAction({ view, send, seconds }: { view: View; send: Send; seconds: 
       <p className="hint">面對大家口述線索，說完按下面的按鈕換下一位。</p>
       <button type="button" className="btn-gold btn-block" disabled={busy} onClick={() => run({ type: 'completeSpoken' })}>說完了</button>
     </div>
-  );
-}
-
-// ───────── 討論之後（P3-3） ─────────
-
-function AfterClue({ view }: { view: View }) {
-  const rd = view.round!;
-  return (
-    <>
-      <div className="banner" style={{ textAlign: 'center' }}>{PHASE_NAME[view.phase]}畫面將於 P3-3 完成。目前可用 <a href="/dev.html">連線測試頁</a> 繼續操作。</div>
-      {view.you.role && <HoldBox size="slim" label="按住查看身分與代號"><SecretContent view={view} compact /></HoldBox>}
-      {rd.cells && <Board title={rd.deckTitle} cells={rd.cells} answerIndex={rd.answerIndex} />}
-      {rd.clues && rd.clues.length > 0 && (
-        <div className="panel"><h3>線索紀錄</h3><ClueLog members={view.members} clues={rd.clues} mySeat={view.you.seat} /></div>
-      )}
-    </>
   );
 }

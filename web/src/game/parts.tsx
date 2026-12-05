@@ -4,24 +4,66 @@ import type { ClueEntry, ClueResult, MemberView } from '../../../packages/game-c
 
 export const COLS = ['A', 'B', 'C', 'D'];
 
-export function Board({ title, cells, answerIndex }: { title?: string; cells: string[]; answerIndex?: number }) {
+export function Board({ title, cells, answerIndex, guessIndex, selected, onSelect }: {
+  title?: string; cells: string[]; answerIndex?: number; guessIndex?: number | null;
+  /** 可點選（臥底猜題）：目前選中的格子與點選時的處理 */
+  selected?: number | null; onSelect?: (i: number) => void;
+}) {
   return (
     <>
       {title && <div className="deck-title">{title}</div>}
       <div className="board-wrap">
-        <div className="board" role="grid" aria-label="4×4 情報卡">
+        <div className="board" role={onSelect ? 'radiogroup' : 'grid'} aria-label="4×4 情報卡">
           <div className="h corner">.</div>
           {COLS.map((c) => <div key={c} className="h">{c}</div>)}
           {[0, 1, 2, 3].map((r) => [
             <div key={`h${r}`} className="h">{r + 1}</div>,
             ...[0, 1, 2, 3].map((c) => {
               const i = r * 4 + c;
-              return <div key={i} role="gridcell" aria-label={`${COLS[c]}${r + 1} ${cells[i]}`} className={`cell${i === answerIndex ? ' answer' : ''}`}>{cells[i]}</div>;
+              const cls = `cell${i === answerIndex ? ' answer' : ''}${i === guessIndex ? ' guessed' : ''}${i === selected ? ' picked' : ''}`;
+              const label = `${COLS[c]}${r + 1} ${cells[i]}`;
+              const mark = i === guessIndex ? <span className="mark">臥底猜</span> : i === answerIndex ? <span className="mark ans">答案</span> : null;
+              return onSelect
+                ? <button key={i} type="button" role="radio" aria-checked={i === selected} aria-label={label} className={cls} onClick={() => onSelect(i)}>{cells[i]}</button>
+                : <div key={i} role="gridcell" aria-label={label} className={cls}>{cells[i]}{mark}</div>;
             }),
           ])}
         </div>
       </div>
     </>
+  );
+}
+
+export const cellCode = (i: number) => `${COLS[i % 4]}${Math.floor(i / 4) + 1}`;
+
+/** 身分卡用男版或女版：依玩家與輪次決定，不透露任何秘密。 */
+export function variant(id: string, round: number) {
+  let h = round;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h % 2 ? 'f' : 'm';
+}
+
+/** 大字倒數（分:秒） */
+export function Clock({ deadline, now, label }: { deadline: number; now: number; label: string }) {
+  const left = Math.max(0, Math.ceil((deadline - now) / 1000));
+  const mm = String(Math.floor(left / 60)).padStart(2, '0'), ss = String(left % 60).padStart(2, '0');
+  return <div className={`clock${left <= 30 ? ' warn' : ''}`} role="timer" aria-label={`${label}剩 ${left} 秒`}><small>{label}</small><b>{mm}:{ss}</b></div>;
+}
+
+/** 各座位得票數（長條） */
+export function Tally({ members, seats, tally, highlight }: { members: MemberView[]; seats: number[]; tally: Record<number, number>; highlight?: number | null }) {
+  const max = Math.max(1, ...Object.values(tally));
+  const rows = [...seats].sort((a, b) => (tally[b] ?? 0) - (tally[a] ?? 0) || a - b);
+  return (
+    <ul className="tally">
+      {rows.map((s) => (
+        <li key={s} className={s === highlight ? 'top' : ''}>
+          <span className="who">{seatName(members, s)}</span>
+          <span className="bar"><i style={{ width: `${((tally[s] ?? 0) / max) * 100}%` }} /></span>
+          <b>{tally[s] ?? 0}</b>
+        </li>
+      ))}
+    </ul>
   );
 }
 

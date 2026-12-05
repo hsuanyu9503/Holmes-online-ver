@@ -8,6 +8,8 @@ import { ShareSheet } from '../ui/ShareSheet.tsx';
 import { SettingsForm } from '../ui/SettingsForm.tsx';
 import { navigate } from '../router.ts';
 import { InGame } from '../game/InGame.tsx';
+import { RulesButton } from '../game/Rules.tsx';
+import { SoundToggle } from '../game/turn-alert.tsx';
 
 const FORCE_START_AFTER = 30_000;
 
@@ -45,6 +47,7 @@ export function Room({ code }: { code: string }) {
   return (
     <>
       {connBadge}
+      <div className="corner-bar"><RulesButton />{view.phase !== 'lobby' && <SoundToggle />}</div>
       {view.phase === 'lobby'
         ? <Lobby view={view} send={send} serverNow={conn.serverNow.bind(conn)} toast={toast.show} />
         : <InGame view={view} send={send} serverNow={conn.serverNow.bind(conn)} />}
@@ -217,6 +220,15 @@ function HostToolbar({ view, send }: { view: View; send: Send }) {
     if (confirm(`確定略過 ${current} 號 ${who} 的線索？`)) void send({ type: 'skipClue' }, '已略過');
   };
   const closeRoom = () => { if (confirm('確定要關閉房間？所有人都會回到首頁。')) void send({ type: 'closeRoom' }); };
+  const ph = view.phase;
+  const disc = ph === 'discussion' ? rd?.discussion : undefined;
+  const voting = ph === 'vote_1' || ph === 'vote_2';
+  const finishVote = () => {
+    const v = rd?.vote;
+    if (confirm(`目前已投 ${v?.cast ?? 0}／${v?.expected ?? 0}，確定提前結束投票？將以已投的選票計票。`)) void send({ type: 'finishVote' });
+  };
+  const endDiscussion = () => { if (confirm('確定結束討論、進入投票？')) void send({ type: 'controlDiscussion', action: 'end' }); };
+  const phaseActs = canRoll || current !== null || !!disc || ph === 'vote_pending' || voting || ph === 'answer';
 
   return (
     <>
@@ -224,10 +236,17 @@ function HostToolbar({ view, send }: { view: View; send: Send }) {
         <details>
           <summary>主控工具列</summary>
           <div className="acts">
-            {(canRoll || current !== null) && (
+            {phaseActs && (
               <div className="row">
                 {canRoll && <button type="button" className="btn-gold" onClick={() => send({ type: 'rollDice' })}>擲骰</button>}
                 {current !== null && <button type="button" className="btn-line" onClick={skip}>略過目前玩家（{current} 號）</button>}
+                {disc && (disc.paused
+                  ? <button type="button" className="btn-line" onClick={() => send({ type: 'controlDiscussion', action: 'resume' }, '已恢復討論')}>恢復討論</button>
+                  : <button type="button" className="btn-line" onClick={() => send({ type: 'controlDiscussion', action: 'pause' }, '已暫停討論')}>暫停討論</button>)}
+                {disc && <button type="button" className="btn-gold" onClick={endDiscussion}>結束討論</button>}
+                {ph === 'vote_pending' && <button type="button" className="btn-gold" onClick={() => send({ type: 'startVote' })}>開始投票</button>}
+                {voting && <button type="button" className="btn-line" onClick={finishVote}>提前結束投票</button>}
+                {ph === 'answer' && <button type="button" className="btn-gold" onClick={() => send({ type: 'nextRound' })}>下一輪</button>}
               </div>
             )}
             <div className="row">
