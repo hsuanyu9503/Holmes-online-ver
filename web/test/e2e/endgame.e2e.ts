@@ -1,6 +1,6 @@
 // P3-3 端對端測試：三位玩家（文字模式、自動主持）跑兩輪完整對局。
 // 第 1 輪：聊天、暫停／恢復、結束討論 → 第一輪三方平手 → 決選指認臥底 → 揭曉 → 臥底猜中 → 臥底反殺 → 下一輪
-// 第 2 輪：主控提前結束投票（0 票）→ 臥底放棄猜題 → 臥底勝 → 關閉房間
+// 第 2 輪：主控提前結束投票（0 票）→ 臥底放棄猜題 → 臥底勝利 → 關閉房間
 // 執行：tsx web/test/e2e/endgame.e2e.ts [截圖輸出資料夾]
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
@@ -181,13 +181,13 @@ try {
   const spy2 = players.find((p) => p.seat === r2.spy)!;
   await spy2.page.getByRole('button', { name: '放棄猜題' }).waitFor({ timeout: 15000 });
   await spy2.page.getByRole('button', { name: '放棄猜題' }).click();
-  await host.page.getByRole('img', { name: '臥底勝' }).waitFor();
+  await host.page.getByRole('img', { name: '臥底勝利' }).waitFor();
   await host.page.getByText('放棄', { exact: true }).waitFor();
   await shot(host.page, '11-answer-spy');
 
   // 中途重新整理結算畫面
   await players[1].page.reload();
-  await players[1].page.getByRole('img', { name: '臥底勝' }).waitFor();
+  await players[1].page.getByRole('img', { name: '臥底勝利' }).waitFor();
 
   // 遊戲中打開規則
   await players[1].page.getByRole('button', { name: '📖 規則' }).click();
