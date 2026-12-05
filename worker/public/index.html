@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>606 情報局｜P2 連線測試頁</title>
+<style>
+  :root { --bg:#071a1e; --panel:#0c272c; --gold:#d8b06a; --gold-hi:#f6dc9f; --ink:#f3ead6; --muted:#a9bab4; --danger:#e46d5c; --ok:#7fd1a0; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 "Noto Sans TC", system-ui, sans-serif; }
+  header { padding:12px 16px; border-bottom:1px solid rgba(216,176,106,.4); display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  header b { color:var(--gold-hi); letter-spacing:.08em; }
+  .badge { font-size:12px; padding:2px 8px; border-radius:999px; border:1px solid var(--gold); color:var(--gold-hi); }
+  main { display:grid; gap:12px; padding:12px; grid-template-columns: 1fr; max-width:1100px; margin:auto; }
+  @media (min-width: 900px) { main { grid-template-columns: 360px 1fr; } }
+  section { background:var(--panel); border:1px solid rgba(216,176,106,.35); border-radius:14px; padding:12px; }
+  h2 { margin:0 0 8px; font-size:15px; color:var(--gold-hi); }
+  input, select, button { font:inherit; color:inherit; }
+  input, select { background:rgba(255,255,255,.06); border:1px solid rgba(216,176,106,.45); border-radius:8px; padding:6px 8px; width:100%; }
+  button { background:rgba(216,176,106,.15); border:1px solid var(--gold); border-radius:8px; padding:6px 10px; cursor:pointer; }
+  button:hover { background:rgba(216,176,106,.3); }
+  .row { display:flex; gap:6px; margin:6px 0; flex-wrap:wrap; align-items:center; }
+  .row > * { flex:1 1 auto; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap:6px; }
+  pre { margin:0; white-space:pre-wrap; word-break:break-all; font-size:12px; max-height:60vh; overflow:auto; background:rgba(0,0,0,.25); padding:8px; border-radius:8px; }
+  .log { max-height:180px; }
+  .members span { display:inline-block; margin:2px 4px 2px 0; padding:2px 8px; border-radius:999px; border:1px solid rgba(216,176,106,.4); font-size:13px; }
+  .off { opacity:.5; }
+  .err { color:var(--danger); }
+  .muted { color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <b>606 情報局</b><span class="badge">P2 連線測試頁</span>
+  <span id="status" class="muted">未連線</span>
+  <span id="phase" class="badge" hidden></span>
+</header>
+<main>
+  <div>
+    <section>
+      <h2>1. 進入房間</h2>
+      <div class="row"><input id="name" placeholder="你的暱稱（1–24 字）" maxlength="24"></div>
+      <div class="row">
+        <select id="mode"><option value="text">文字模式</option><option value="voice">語音模式</option><option value="onsite">現場模式</option></select>
+        <select id="hostPlays"><option value="true">主控兼任玩家</option><option value="false">主控只主持</option></select>
+      </div>
+      <div class="row"><button id="create">建立房間</button></div>
+      <div class="row"><input id="code" placeholder="六碼房號" maxlength="6"><button id="join">加入</button><button id="reclaim">申請回座</button></div>
+      <div class="row"><button id="copy">複製邀請連結</button><button id="reconnect">重新連線</button></div>
+      <p class="muted">身分存在這個瀏覽器；換瀏覽器會被視為新身分，可用「申請回座」。</p>
+    </section>
+    <section>
+      <h2>2. 操作</h2>
+      <div class="grid">
+        <button data-cmd='{"type":"setReady","ready":true}'>準備</button>
+        <button data-cmd='{"type":"setReady","ready":false}'>取消準備</button>
+        <button data-cmd='{"type":"startRound"}'>開始（主控）</button>
+        <button data-cmd='{"type":"forceStart"}'>強制開始（主控）</button>
+        <button data-cmd='{"type":"confirmIdentity"}'>確認身分</button>
+        <button data-cmd='{"type":"rollDice"}'>擲骰（手動主控）</button>
+        <button data-cmd='{"type":"startSpeaking"}'>開始說</button>
+        <button data-cmd='{"type":"completeSpoken"}'>說完了</button>
+        <button data-cmd='{"type":"skipClue"}'>略過目前玩家</button>
+        <button data-cmd='{"type":"controlDiscussion","action":"pause"}'>暫停討論</button>
+        <button data-cmd='{"type":"controlDiscussion","action":"resume"}'>恢復討論</button>
+        <button data-cmd='{"type":"controlDiscussion","action":"end"}'>結束討論</button>
+        <button data-cmd='{"type":"startVote"}'>開始投票</button>
+        <button data-cmd='{"type":"finishVote"}'>提前結束投票</button>
+        <button data-cmd='{"type":"skipGuess"}'>放棄猜題</button>
+        <button data-cmd='{"type":"nextRound"}'>下一輪</button>
+        <button data-cmd='{"type":"closeRoom"}'>關閉房間</button>
+      </div>
+      <div class="row"><input id="clue" placeholder="文字線索（30 字內）" maxlength="30"><button id="sendClue">送出線索</button></div>
+      <div class="row"><input id="chat" placeholder="聊天（100 字內）" maxlength="100"><button id="sendChat">送出聊天</button></div>
+      <div class="row"><input id="seat" type="number" min="1" max="8" placeholder="座位號"><button id="vote">投票</button><button id="approve">核准回座</button></div>
+      <div class="row"><input id="cell" type="number" min="0" max="15" placeholder="格子 0–15"><button id="guess">猜題</button></div>
+    </section>
+    <section>
+      <h2>訊息</h2>
+      <pre id="log" class="log"></pre>
+    </section>
+  </div>
+  <section>
+    <h2>我看到的畫面資料（伺服器過濾後）</h2>
+    <div id="members" class="members"></div>
+    <pre id="view">尚未連線</pre>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+let session = null, ws = null, room = null, view = null, retry = 0, reqSeq = 0;
+
+function log(msg, err) {
+  const line = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  $('log').innerHTML = `<span class="${err ? 'err' : ''}">${line.replace(/</g, '&lt;')}</span>\n` + $('log').innerHTML;
+}
+
+async function api(path, body, auth = true) {
+  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(auth && session ? { Authorization: `Bearer ${session.token}` } : {}) }, body: JSON.stringify(body || {}) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || data.result?.error || res.status);
+  return data;
+}
+
+async function ensureSession() {
+  if (session) return session;
+  session = await api('/api/session', { token: store.get('606.token') }, false);
+  store.set('606.token', session.token);
+  return session;
+}
+
+function connect(code) {
+  room = code.toUpperCase();
+  store.set('606.room', room);
+  history.replaceState(null, '', `?room=${room}`);
+  if (ws) { ws.onclose = null; ws.close(); }
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws/${room}?token=${encodeURIComponent(session.token)}`);
+  $('status').textContent = `連線中：${room}`;
+  ws.onopen = () => { retry = 0; $('status').textContent = `已連線：${room}`; };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'state') render(m.view);
+    else if (m.t === 'ack') { if (!m.result.ok) log(`指令失敗：${m.result.error}`, true); }
+    else if (m.t === 'signal') log(`座位 ${m.seat} 發出快捷訊號：${m.signal}`);
+    else if (m.t === 'closed') { log('房間已關閉'); store.set('606.room', ''); }
+    else if (m.t === 'error') log(`錯誤：${m.error}`, true);
+  };
+  ws.onclose = (e) => {
+    $('status').textContent = '連線中斷，正在重新連線…';
+    if (e.code === 4000) { $('status').textContent = '房間已關閉'; return; }
+    const wait = Math.min(10000, 500 * 2 ** retry++);
+    setTimeout(() => connect(room), wait);
+  };
+}
+
+function render(v) {
+  view = v;
+  $('phase').hidden = false; $('phase').textContent = v.phase;
+  $('members').innerHTML = v.members.map((m) =>
+    `<span class="${m.online ? '' : 'off'}">${m.seat ?? '–'} ${m.name}${m.isHost ? '（主控）' : ''}${m.ready ? ' ✓' : ''}${m.status === 'waiting' ? '（等待）' : ''}</span>`).join('');
+  $('view').textContent = JSON.stringify(v, null, 2);
+}
+
+function send(cmd) {
+  if (!ws || ws.readyState !== 1) return log('尚未連線', true);
+  ws.send(JSON.stringify({ t: 'cmd', cmd, requestId: `r${Date.now()}-${reqSeq++}`, expectedVersion: view?.version }));
+}
+
+$('create').onclick = async () => {
+  try {
+    await ensureSession();
+    const { code } = await api('/api/rooms', { name: $('name').value, hostPlays: $('hostPlays').value === 'true', settings: { mode: $('mode').value } });
+    log(`建立房間 ${code}`); $('code').value = code; connect(code);
+  } catch (e) { log(`建立失敗：${e.message}`, true); }
+};
+$('join').onclick = async () => {
+  try {
+    await ensureSession();
+    await api(`/api/rooms/${$('code').value.toUpperCase()}/join`, { name: $('name').value });
+    connect($('code').value);
+  } catch (e) {
+    if (e.message === 'NAME_TAKEN') log('這個暱稱已有人使用；如果是你換了裝置，請按「申請回座」', true);
+    else log(`加入失敗：${e.message}`, true);
+  }
+};
+$('reclaim').onclick = async () => {
+  try {
+    await ensureSession();
+    await api(`/api/rooms/${$('code').value.toUpperCase()}/reclaim`, { name: $('name').value });
+    log('已送出回座申請，等待主控核准'); connect($('code').value);
+  } catch (e) { log(`申請失敗：${e.message}`, true); }
+};
+$('reconnect').onclick = async () => { await ensureSession(); if (room || $('code').value) connect(room || $('code').value); };
+$('copy').onclick = () => { const url = `${location.origin}/?room=${room || $('code').value}`; navigator.clipboard?.writeText(url); log(`已複製：${url}`); };
+document.querySelectorAll('[data-cmd]').forEach((b) => b.onclick = () => send(JSON.parse(b.dataset.cmd)));
+$('sendClue').onclick = () => send({ type: 'submitTextClue', text: $('clue').value });
+$('sendChat').onclick = () => { send({ type: 'sendChat', text: $('chat').value }); $('chat').value = ''; };
+$('vote').onclick = () => send({ type: 'castVote', targetSeat: Number($('seat').value) });
+$('approve').onclick = () => send({ type: 'approveSeatReclaim', seat: Number($('seat').value) });
+$('guess').onclick = () => send({ type: 'submitGuess', cellIndex: Number($('cell').value) });
+
+// 開啟頁面時：網址帶房號就填入；之前在房間裡就自動重新連線
+(async () => {
+  const q = new URLSearchParams(location.search).get('room');
+  if (q) $('code').value = q.toUpperCase();
+  const saved = store.get('606.room');
+  if (saved && (!q || q.toUpperCase() === saved)) { await ensureSession(); connect(saved); }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  // 606 情報局 Online — Cloudflare Worker 設定
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "606-online",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "durable_objects": {
+    "bindings": [{ "name": "GAME_ROOM", "class_name": "GameRoom" }]
+  },
+  // 免費方案只支援 SQLite 儲存的 Durable Objects
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }],
+  "observability": { "enabled": true }
+}

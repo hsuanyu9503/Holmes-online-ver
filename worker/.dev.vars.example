@@ -1,0 +1,2 @@
+# 複製成 .dev.vars 供本機 wrangler dev 使用（不要提交 .dev.vars）
+TOKEN_SECRET=請換成至少32字元的隨機字串
