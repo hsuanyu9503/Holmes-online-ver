@@ -10,7 +10,7 @@ Cloudflare Worker + 每個房間一個 Durable Object（`GameRoom`）。遊戲�
 | `src/game-room.ts` | `GameRoom` Durable Object：套用指令、儲存、逐人推送、alarm 計時、上下線 |
 | `src/auth.ts` | 玩家 token（HMAC-SHA256）、房號產生 |
 | `src/crypto-rng.ts` | 正式環境亂數（crypto，無取模偏差） |
-| `src/voice/realtimekit.ts` | RealtimeKit REST API 用戶端（P4） |
+| `src/voice/livekit.ts` | LiveKit 加入 token 簽發與 RoomService API 用戶端（P4） |
 | `src/voice/spike.ts` | P4 語音驗證 API `/api/voice-spike/*`（需 `SPIKE_KEY`，驗證後移除） |
 | `test/connection.test.ts` | 15 個連線測試（以模擬的 Durable Object 環境執行） |
 | `test/voice.test.ts` | 3 個語音驗證 API 測試 |

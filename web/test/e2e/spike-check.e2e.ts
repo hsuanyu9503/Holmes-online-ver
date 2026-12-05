@@ -9,6 +9,6 @@ const { chromium } = loadPlaywright(); const br = await chromium.launch(); const
 const errs: string[] = []; pg.on('pageerror', (e: Error) => errs.push(e.message));
 await pg.goto(base + '/spike.html'); await pg.getByRole('button', { name: '建立測試會議' }).click(); await pg.waitForTimeout(500);
 console.log('log:', (await pg.locator('#log').innerText()).trim().slice(0, 120));
-await pg.goto(base + '/spike.html?join=abc&name=A'); await pg.getByRole('button', { name: '加入語音' }).waitFor();
+await pg.goto(base + '/spike.html?join=abc&u=wss%3A%2F%2Fx.livekit.cloud&name=A'); await pg.getByRole('button', { name: '加入語音' }).waitFor();
 
 console.log('pageerrors', errs); await br.close(); b.stop();
