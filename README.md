@@ -1,6 +1,6 @@
 # 606 情報局 Online
 
-朋友間遊玩的多人推理遊戲連線版。架構：Cloudflare Workers + Durable Objects，語音使用 RealtimeKit（備案 LiveKit）。
+朋友間遊玩的多人推理遊戲連線版。架構：Cloudflare Workers + Durable Objects，語音使用 LiveKit Cloud（免費 Build 方案，不綁卡）。
 
 | 目錄 | 階段 | 內容 |
 |---|---|---|
