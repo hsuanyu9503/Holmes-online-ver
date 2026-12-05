@@ -17,7 +17,7 @@
 | 計時推進 | 玩家 tick + Cloud Tasks | **Durable Object alarm** |
 | 身分 | Firebase 匿名登入 | **伺服器簽發的玩家 token**（等同匿名登入） |
 | 網站託管 | Firebase Hosting / GitHub Pages | **Cloudflare Workers 靜態資源** |
-| 語音 | LiveKit Cloud | **RealtimeKit 首選、LiveKit 備案**，包在 `VoiceProvider` 介面後，P4 前先驗證 |
+| 語音 | LiveKit Cloud | **LiveKit Cloud（已定案，2026-12-05）**，包在 `VoiceProvider` 介面後 |
 | 費用目標 | Blaze 預算通知 | **全部使用免費方案、不綁信用卡** |
 | 人數 | 2–8 | **3–8**（依 v2.8 規則） |
 | 角色 | — | 只有情報員、臥底；**不加入局內人** |
@@ -113,7 +113,7 @@ Durable Object：GameRoom（每個房間一個）
    ├─ 權威遊戲狀態（記憶體 + 內建 SQLite）
    ├─ game-core：reduce() 判定、project() 產生每人可見資料
    ├─ alarm：計時與自動推進
-   └─ VoiceProvider ──► Cloudflare RealtimeKit（首選）／LiveKit（備案）
+   └─ VoiceProvider ──► LiveKit Cloud（已定案）
 ```
 
 | 元件 | 用途 |
@@ -284,6 +284,8 @@ reclaims    { seat, newPlayerId, requestedAt }
 
 ### 7.4 兩種實作
 
+> **2026-12-05 決定**：語音採用 **LiveKit Cloud（免費 Build 方案，不綁卡）**。RealtimeKit 啟用時要求綁信用卡，不符合全免費原則；LiveKit 驗證 T1–T6 全數通過，見 `docs/decisions/voice-provider.md`。
+
 | | RealtimeKit（首選） | LiveKit（備案） |
 |---|---|---|
 | 加入 | 後端 Add Participant，指定「聆聽」preset，取得 authToken | 簽發 token，`canPublish: false` |
@@ -406,7 +408,7 @@ tests/
 | **P1 game-core** | 純 TypeScript 的 `reduce()` 與 `project()` | 黃金案例全數通過；洩漏矩陣通過 |
 | **P2 連線骨架** | session、建房／加入、WebSocket、重連、在線狀態、座位回收 | 3–8 人跨裝置；斷線恢復；不洩漏秘密 |
 | **P3 文字模式** | 線索、聊天、計時、投票、決選、猜代號、結算 | 完整多人對局；同時投票、雙擊、重送測試 |
-| **P4-spike 語音驗證** | 第 7.5 節四項驗證（可與 P3 並行） | 決定 RealtimeKit 或 LiveKit |
+| **P4-spike 語音驗證** | 第 7.5 節四項驗證（可與 P3 並行） | ✅ 已完成：採用 LiveKit |
 | **P4 語音模式** | 加入憑證、發言權對帳、webhook、強制結束、額度保護 | 兩台以上實機：非當輪無法發言、換人撤權、舊憑證重連無額外權限 |
 | **P5 美術整合** | 套用 tokens、RWD、動畫、素材 | 手機／iPad／桌面截圖比對 |
 | **P6 發行** | CI、部署流程、回退演練、用量監控 | 從零重建與回退演練通過 |
