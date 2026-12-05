@@ -3,6 +3,7 @@ import type { Settings } from '../../../packages/game-core/src/index.ts';
 import { ApiError, createRoom, normalizeCode, rememberedName } from '../net/api.ts';
 import { errorText } from '../net/messages.ts';
 import { DEFAULT_SETTINGS, SettingsForm } from '../ui/SettingsForm.tsx';
+import { RulesButton } from '../game/Rules.tsx';
 import { navigate } from '../router.ts';
 
 export function Home() {
@@ -29,7 +30,7 @@ export function Home() {
             <p className="hint">當主控，設定好規則後邀請朋友加入。</p>
             <button type="button" className="btn-line btn-block" onClick={() => setCreating(true)}>建立新房間</button>
           </div>
-          <p className="hint" style={{ textAlign: 'center' }}>規則說明頁將於 P3-3 加入</p>
+          <RulesButton variant="block" />
         </>
       )}
     </div>

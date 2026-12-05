@@ -47,7 +47,7 @@ export function playChime() {
 }
 
 /** active 由 false 變 true 時觸發一次提示；key 不同（換輪）時可再次觸發。 */
-export function useTurnAlert(active: boolean, key: string) {
+export function useTurnAlert(active: boolean, key: string, text = '輪到你了') {
   const [banner, setBanner] = useState(false);
 
   useEffect(() => {
@@ -71,11 +71,11 @@ export function useTurnAlert(active: boolean, key: string) {
   if (!active) return null;
   return <>
     <div className="turn-glow" aria-hidden="true" />
-    {banner && <div className="turn-banner" role="alert">輪到你了</div>}
+    {banner && <div className="turn-banner" role="alert">{text}</div>}
   </>;
 }
 
 export function SoundToggle() {
   const m = useMuted();
-  return <button type="button" className="sound-toggle" onClick={() => setMuted(!m)} aria-pressed={!m}>{m ? '🔕 音效關' : '🔔 音效開'}</button>;
+  return <button type="button" className="corner-btn" onClick={() => setMuted(!m)} aria-pressed={!m}>{m ? '🔕 音效關' : '🔔 音效開'}</button>;
 }

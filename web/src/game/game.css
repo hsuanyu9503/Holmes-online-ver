@@ -131,10 +131,95 @@
 @keyframes turn-pulse { 0%, 100% { box-shadow: inset 0 0 0 0 rgba(246, 220, 159, 0), 0 0 0 0 rgba(246, 220, 159, 0); } 50% { box-shadow: inset 0 0 28px 4px rgba(246, 220, 159, 0.45), 0 0 18px 2px rgba(246, 220, 159, 0.5); } }
 @keyframes turn-in { from { opacity: 0; transform: translate(-50%, -30px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
-/* 音效開關（右上角） */
-.sound-toggle { position: fixed; top: 6px; right: 10px; z-index: 40; font-size: 12px; color: var(--muted); background: rgba(7, 26, 30, 0.8); border: 1px solid var(--gold-line); border-radius: 999px; padding: 2px 10px; }
+/* 右上角按鈕（規則、音效） */
+.corner-bar { position: fixed; top: 6px; right: 10px; z-index: 40; display: flex; gap: 6px; }
+.corner-btn { font-size: 12px; color: var(--muted); background: rgba(7, 26, 30, 0.85); border: 1px solid var(--gold-line); border-radius: 999px; padding: 2px 10px; }
+.corner-btn:hover { color: var(--gold-hi); }
 
 .spectator { text-align: center; }
+
+/* 大字倒數 */
+.clock { flex: none; display: flex; flex-direction: column; align-items: center; padding: 0.2em 0.9em; border-radius: var(--radius-md); border: 1.5px solid var(--gold-line); background: var(--panel); }
+.clock small { font-size: 11px; color: var(--muted); letter-spacing: 0.1em; }
+.clock b { font-family: var(--font-display); font-weight: 400; font-size: 24px; color: var(--gold-hi); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.clock.warn b { color: var(--danger-ink); }
+
+/* 聊天室（設計系統 Chat） */
+.chat .msgs { display: flex; flex-direction: column; gap: 8px; height: min(46dvh, 380px); overflow-y: auto; padding: var(--space-2); border-radius: var(--radius-md); background: rgba(5, 20, 23, 0.55); border: 1px solid rgba(216, 176, 106, 0.2); overscroll-behavior: contain; }
+details .chat .msgs { height: auto; max-height: 50dvh; }
+.bubble { max-width: 80%; align-self: flex-start; padding: 0.45em 0.8em; border-radius: 14px 14px 14px 4px; background: var(--panel-2); border: 1px solid rgba(216, 176, 106, 0.25); line-height: 1.5; overflow-wrap: anywhere; }
+.bubble .n { display: block; font-size: 12px; color: var(--gold-hi); }
+.bubble.me { align-self: flex-end; border-radius: 14px 14px 4px 14px; background: rgba(216, 176, 106, 0.18); border-color: var(--gold-line); }
+
+/* 投票（設計系統 VoteCard） */
+.progress { font-variant-numeric: tabular-nums; }
+.votes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.vote { display: flex; align-items: center; gap: 0.6em; padding: 0.75em 0.8em; border-radius: var(--radius-md); background: var(--panel-2); border: 1.5px solid var(--gold-line); color: var(--ink); text-align: left; font-size: 16px; min-height: 52px; }
+.vote[aria-pressed='true'] { background: linear-gradient(180deg, #fbecc6, #e6c787); color: var(--ink-dark); border-color: var(--gold-hi); box-shadow: 0 0 0 3px rgba(8, 26, 30, 0.9), 0 0 0 5px var(--gold); }
+.vote:disabled { opacity: 0.4; cursor: not-allowed; }
+.vote .cnt { margin-left: auto; font-family: var(--font-display); color: var(--gold-hi); }
+.vote[aria-pressed='true'] .cnt { color: var(--ink-dark); }
+.banner.voted { border-color: rgba(127, 209, 160, 0.5); color: var(--ok); }
+
+/* 得票長條 */
+.tally { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.tally li { display: flex; align-items: center; gap: 0.7em; }
+.tally .who { flex: none; width: 6.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tally .bar { flex: 1; height: 12px; border-radius: 6px; background: rgba(216, 176, 106, 0.12); overflow: hidden; }
+.tally .bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--gold), var(--gold-hi)); transition: width 0.8s ease-out; }
+.tally b { flex: none; width: 1.6em; text-align: right; font-family: var(--font-display); font-weight: 400; color: var(--gold-hi); font-size: 18px; }
+.tally li.top .who { color: var(--gold-hi); }
+.tally li.top .bar i { background: linear-gradient(90deg, var(--red-1), #ff9c90); }
+
+/* 結果大字 */
+.verdict { text-align: center; display: flex; flex-direction: column; gap: 0.1em; }
+.verdict small { color: var(--muted); letter-spacing: 0.14em; font-size: 14px; }
+.verdict b { font-family: var(--font-display); font-weight: 400; font-size: 34px; letter-spacing: 0.1em; background: linear-gradient(180deg, #fff3c9, var(--gold-hi) 45%, var(--gold)); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 16px rgba(246, 220, 159, 0.35)); }
+.verdict.show b { animation: verdict-in 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+@keyframes verdict-in { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+.banner.good { border-color: rgba(127, 209, 160, 0.55); }
+.banner.bad { border-color: rgba(228, 109, 92, 0.55); }
+
+/* 揭曉翻牌（自動翻，較慢） */
+.flipcard.reveal { cursor: default; width: min(56vw, 220px); }
+.flipcard.reveal .inner { transition: transform 0.9s cubic-bezier(0.3, 0.7, 0.2, 1); }
+.flipcard.reveal.flipped .face.front { box-shadow: 0 0 0 3px var(--red-1), 0 0 40px rgba(226, 89, 79, 0.65); }
+
+/* 猜題：可點選的格子、答案與臥底猜的標記 */
+.board button.cell { cursor: pointer; font: inherit; font-family: var(--font-display); }
+.board .cell.picked { background: linear-gradient(180deg, #fff3c9, #f2c45b); box-shadow: 0 0 0 3px var(--red-1), 0 0 18px rgba(226, 89, 79, 0.6); transform: translateY(-2px); }
+.board .cell.guessed { box-shadow: 0 0 0 3px var(--red-1), 0 3px 8px rgba(0, 0, 0, 0.35); }
+.board .cell.answer.guessed { box-shadow: 0 0 0 3px var(--gold-hi), 0 0 0 6px var(--red-1), 0 0 22px rgba(246, 220, 159, 0.8); }
+.board .cell .mark { position: absolute; top: -8px; right: -4px; font-family: var(--font-body); font-size: 10px; line-height: 1; padding: 3px 5px; border-radius: 6px; background: var(--red-2); color: #fff; letter-spacing: 0.02em; }
+.board .cell .mark.ans { background: var(--ink-dark); color: var(--gold-hi); }
+.board .cell.answer.guessed .mark.ans { display: none; }
+
+/* 結算 */
+.ending { width: 100%; max-width: 560px; align-self: center; border-radius: 14px; overflow: hidden; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); animation: code-in 0.8s ease-out both; }
+.ending img { width: 100%; display: block; aspect-ratio: 1448 / 1086; object-fit: cover; }
+.facts { display: grid; gap: 8px; }
+.facts > div { display: flex; justify-content: space-between; align-items: center; gap: 1em; padding-bottom: 6px; border-bottom: 1px dashed rgba(216, 176, 106, 0.25); }
+.facts > div:last-child { border-bottom: 0; padding-bottom: 0; }
+.facts span { color: var(--muted); flex: none; }
+.facts b { font-weight: 400; text-align: right; color: var(--gold-hi); }
+
+/* 可收合的參考資料 */
+details.ref > summary { cursor: pointer; color: var(--gold-hi); font-family: var(--font-display); letter-spacing: 0.08em; list-style: none; display: flex; justify-content: space-between; }
+details.ref > summary::after { content: '展開 ▾'; font-family: var(--font-body); font-size: 13px; color: var(--muted); }
+details.ref[open] > summary::after { content: '收合 ▴'; }
+details.ref[open] { gap: var(--space-3); }
+
+/* 規則說明 */
+.rules { display: flex; flex-direction: column; gap: 0.4em; line-height: 1.75; }
+.rules h2 { margin: 0 0 0.2em; font-family: var(--font-display); font-weight: 400; color: var(--gold-hi); letter-spacing: 0.08em; }
+.rules h3 { margin: 0.8em 0 0.1em; font-family: var(--font-display); font-weight: 400; color: var(--gold-hi); font-size: 18px; }
+.rules p, .rules ul, .rules ol { margin: 0; }
+.rules ol, .rules ul { padding-left: 1.4em; }
+.rules li { margin: 0.25em 0; }
+.rules b { color: var(--gold-hi); font-weight: 400; }
+.rules-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.rules-table th, .rules-table td { border: 1px solid rgba(216, 176, 106, 0.3); padding: 0.4em 0.6em; text-align: left; vertical-align: top; }
+.rules-table th { color: var(--muted); font-weight: 400; }
 
 @media (min-width: 900px) {
   .ingame-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--space-4); align-items: start; }
