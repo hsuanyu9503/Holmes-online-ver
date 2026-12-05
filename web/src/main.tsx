@@ -23,3 +23,11 @@ function App() {
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+
+// 讓手機可以「安裝」成 App；只在正式／測試網站啟用，本機開發與測試不註冊，避免干擾熱更新與 e2e。
+const isLocalHost = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+if (!isLocalHost && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* 註冊失敗不影響遊玩 */ });
+  });
+}
