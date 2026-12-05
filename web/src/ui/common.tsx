@@ -6,12 +6,12 @@ export function Plaque({ children }: { children: ReactNode }) {
 }
 
 export function Segmented<T extends string | number | null>({ value, options, onChange }: {
-  value: T; options: { value: T; label: string }[]; onChange: (v: T) => void;
+  value: T; options: { value: T; label: string; disabled?: boolean }[]; onChange: (v: T) => void;
 }) {
   return (
     <div className="seg" role="group">
       {options.map((o) => (
-        <button key={String(o.value)} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>{o.label}</button>
+        <button key={String(o.value)} type="button" aria-pressed={o.value === value} disabled={o.disabled} onClick={() => onChange(o.value)}>{o.label}</button>
       ))}
     </div>
   );

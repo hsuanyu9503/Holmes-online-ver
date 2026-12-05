@@ -3,7 +3,7 @@
 import type { Command, Result, View } from '../../../packages/game-core/src/index.ts';
 import { getSession } from './api.ts';
 
-export type ConnStatus = 'connecting' | 'open' | 'reconnecting' | 'room_closed' | 'not_found';
+export type ConnStatus = 'connecting' | 'open' | 'reconnecting' | 'room_closed' | 'not_found' | 'screen_revoked';
 
 export interface RoomSnapshot {
   status: ConnStatus;
@@ -25,9 +25,11 @@ export class RoomConnection {
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private reqSeq = 0;
   private generation = 0;
+  private everOpen = false;
   snapshot: RoomSnapshot = { status: 'connecting', view: null, clockOffset: 0, signals: [] };
 
-  constructor(public code: string) {}
+  /** screenKey：以現場模式公共螢幕身分連線（唯讀，不需要玩家身分） */
+  constructor(public code: string, private screenKey?: string) {}
 
   subscribe = (fn: Listener) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   getSnapshot = () => this.snapshot;
@@ -40,13 +42,14 @@ export class RoomConnection {
   async start() {
     this.stopped = false;
     const gen = ++this.generation;
-    const { token } = await getSession();
+    const auth = this.screenKey ? `screen=${encodeURIComponent(this.screenKey)}` : `token=${encodeURIComponent((await getSession()).token)}`;
     if (this.stopped || gen !== this.generation) return;
     this.ws?.close();
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}/ws/${this.code}?token=${encodeURIComponent(token)}`);
+    const ws = new WebSocket(`${proto}://${location.host}/ws/${this.code}?${auth}`);
     this.ws = ws;
     ws.onopen = () => {
+      this.everOpen = true;
       this.retry = 0;
       this.update({ status: 'open' });
       this.heartbeat = setInterval(() => this.raw({ t: 'ping' }), 25_000);
@@ -60,8 +63,11 @@ export class RoomConnection {
       this.pendingAcks.clear();
       for (const resolve of this.pendingVoice.values()) resolve({ ok: false, error: 'OFFLINE' });
       this.pendingVoice.clear();
-      if (this.stopped || this.snapshot.status === 'room_closed') return;
+      if (this.stopped || this.snapshot.status === 'room_closed' || this.snapshot.status === 'screen_revoked') return;
       if (e.code === 4000) return this.update({ status: 'room_closed' });
+      if (e.code === 4001) return this.update({ status: 'screen_revoked' });
+      // 公共螢幕：從未連上就斷（金鑰錯誤或房間不存在）視為失效
+      if (this.screenKey && !this.everOpen && this.retry >= 2) return this.update({ status: 'screen_revoked' });
       this.update({ status: 'reconnecting' });
       const wait = Math.min(10_000, 500 * 2 ** this.retry++);
       setTimeout(() => { if (!this.stopped) void this.start().catch(() => this.update({ status: 'reconnecting' })); }, wait);
@@ -91,6 +97,8 @@ export class RoomConnection {
       this.update({ signals: [...this.snapshot.signals.slice(-9), { seat: m.seat, signal: m.signal, at: Date.now() }] });
     } else if (m.t === 'pong') {
       this.update({ clockOffset: m.serverNow - Date.now() });
+    } else if (m.t === 'error' && m.error === 'SCREEN_REVOKED') {
+      this.update({ status: 'screen_revoked' });
     } else if (m.t === 'closed') {
       this.update({ status: 'room_closed' });
     }

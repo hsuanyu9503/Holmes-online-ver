@@ -11,6 +11,7 @@ Cloudflare Worker + 每個房間一個 Durable Object（`GameRoom`）。遊戲�
 | `src/auth.ts` | 玩家 token（HMAC-SHA256）、房號產生 |
 | `src/crypto-rng.ts` | 正式環境亂數（crypto，無取模偏差） |
 | `src/voice/livekit.ts` | LiveKit 加入 token 簽發與 RoomService API 用戶端（P4） |
+| `src/account/account.ts` | v1.2：Google 登入（PKCE）、帳號 Cookie、自訂題組 API、`AccountStore` |
 | `src/voice/controller.ts` | 語音控制：只能聽的加入 token、依遊戲狀態開放／收回發言權、關閉語音房、分鐘數計量（`VoiceMeter`） |
 | `test/connection.test.ts` | 15 個連線測試（以模擬的 Durable Object 環境執行） |
 | `test/voice.test.ts` | 3 個語音驗證 API 測試 |

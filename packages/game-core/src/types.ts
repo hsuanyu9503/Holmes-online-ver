@@ -28,6 +28,17 @@ export interface Settings {
   clueSeconds: 30 | 45 | 60 | 90 | null;
   voteSeconds: 60 | 90 | 120;
   guessSeconds: 30 | 60 | 90;
+  /** 題庫來源（v1.2）：只用內建／內建＋自訂混抽／只用自訂 */
+  deckSource: DeckSource;
+}
+
+export type DeckSource = 'builtin' | 'mixed' | 'custom';
+
+/** 帶入房間的自訂題組（v1.2） */
+export interface CustomDeck {
+  id: string;
+  title: string;
+  words: string[];
 }
 
 export type MemberStatus = 'playing' | 'waiting' | 'host_only';
@@ -137,6 +148,12 @@ export interface State {
   roundCounter: number;
   /** 本循環已抽過的題組 */
   usedDecks: string[];
+  /** 主控帶入的自訂題組快照（不投影給任何人） */
+  customDecks?: CustomDeck[];
+  /** 帶入題組的帳號顯示名稱 */
+  customDecksOwner?: string | null;
+  /** 現場模式公共螢幕的連結金鑰（只給主控） */
+  screenKey?: string | null;
   reclaims: Record<number, string>; // seat -> 申請的新身分 id
   requests: Record<string, Record<string, Result>>; // playerId -> requestId -> 結果
   lastActivityAt: number;
@@ -172,7 +189,9 @@ export type ErrorCode =
   | 'NO_REQUEST'
   | 'ROOM_FULL'
   | 'NAME_TAKEN'
-  | 'NOT_PLAYING';
+  | 'NOT_PLAYING'
+  | 'NO_CUSTOM_DECKS'
+  | 'INVALID_DECK';
 
 export type Result = { ok: true } | { ok: false; error: ErrorCode };
 
@@ -204,6 +223,9 @@ export type Command =
   | { type: 'closeRoom' }
   | { type: 'requestSeatReclaim'; name: string }
   | { type: 'approveSeatReclaim'; seat: number }
+  | { type: 'rotateScreenKey' }
+  /** 由伺服器在驗證主控帳號後代為送出（actor = 'system'） */
+  | { type: 'setCustomDecks'; decks: CustomDeck[]; owner: string }
   // 系統指令（actor = 'system'）
   | { type: 'presence'; playerId: string; online: boolean }
   | { type: 'tick' };

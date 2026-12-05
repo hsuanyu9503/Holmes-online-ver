@@ -14,14 +14,17 @@
   "durable_objects": {
     "bindings": [
       { "name": "GAME_ROOM", "class_name": "GameRoom" },
-      { "name": "VOICE_METER", "class_name": "VoiceMeter" }
+      { "name": "VOICE_METER", "class_name": "VoiceMeter" },
+      { "name": "ACCOUNTS", "class_name": "AccountStore" }
     ]
   },
   // 免費方案只支援 SQLite 儲存的 Durable Objects
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["GameRoom"] },
     // P4：全站語音分鐘計量器
-    { "tag": "v2", "new_sqlite_classes": ["VoiceMeter"] }
+    { "tag": "v2", "new_sqlite_classes": ["VoiceMeter"] },
+    // v1.2：帳號與自訂題組
+    { "tag": "v3", "new_sqlite_classes": ["AccountStore"] }
   ],
   "observability": { "enabled": true }
 }

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { Settings } from '../../../packages/game-core/src/index.ts';
-import { ApiError, createRoom, normalizeCode, rememberedName } from '../net/api.ts';
+import { ApiError, createRoom, loadRoomDecks, normalizeCode, rememberedName } from '../net/api.ts';
 import { errorText } from '../net/messages.ts';
-import { DEFAULT_SETTINGS, SettingsForm } from '../ui/SettingsForm.tsx';
+import { DEFAULT_SETTINGS, SettingsForm, useDeckAccess } from '../ui/SettingsForm.tsx';
 import { RulesButton } from '../game/Rules.tsx';
 import { navigate } from '../router.ts';
 
@@ -48,7 +48,10 @@ export function Home() {
                 <p className="hint">當主控，設定好規則後邀請朋友加入。</p>
                 <button type="button" className="btn-line btn-block" onClick={() => setCreating(true)}>建立新房間</button>
               </div>
-              <div className="o4"><RulesButton variant="block" /></div>
+              <div className="o4 row">
+                <div style={{ flex: 1 }}><RulesButton variant="block" /></div>
+                <button type="button" className="btn-line" style={{ flex: 1 }} onClick={() => navigate('/decks')}>🗂️ 我的題組</button>
+              </div>
             </>
           )}
         </div>
@@ -77,11 +80,16 @@ function CreateRoom({ onCancel }: { onCancel: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const valid = [...name.trim()].length >= 1 && [...name.trim()].length <= 24;
+  const decks = useDeckAccess();
 
   const submit = async () => {
     setBusy(true); setError('');
     try {
-      const code = await createRoom(name.trim(), hostPlays, settings);
+      // 先以內建題庫建房，再帶入自訂題組並切換題庫來源
+      const code = await createRoom(name.trim(), hostPlays, { ...settings, deckSource: 'builtin' });
+      if (settings.deckSource && settings.deckSource !== 'builtin') {
+        await loadRoomDecks(code, { deckSource: settings.deckSource }).catch(() => undefined);
+      }
       navigate(`/r/${code}`);
     } catch (e) {
       setError(errorText(e instanceof ApiError ? e.code : 'NETWORK'));
@@ -95,7 +103,7 @@ function CreateRoom({ onCancel }: { onCancel: () => void }) {
       <label className="field"><span>你的暱稱（1–24 字）</span>
         <input className="input" maxLength={24} value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：小明" />
       </label>
-      <SettingsForm value={settings} onChange={setSettings} hostPlays={hostPlays} onHostPlays={setHostPlays} />
+      <SettingsForm value={settings} onChange={setSettings} hostPlays={hostPlays} onHostPlays={setHostPlays} decks={decks} />
       {error && <p className="error">{error}</p>}
       <button type="button" className="btn-gold btn-block" disabled={!valid || busy} onClick={submit}>{busy ? '建立中…' : '建立房間'}</button>
       <button type="button" className="btn-link" onClick={onCancel}>返回</button>

@@ -5,3 +5,7 @@ TOKEN_SECRET=請換成至少32字元的隨機字串
 # LIVEKIT_URL=wss://你的專案.livekit.cloud
 # LIVEKIT_API_KEY=
 # LIVEKIT_API_SECRET=
+
+# Google 登入（選填，見 docs/google-login-setup.md）
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
