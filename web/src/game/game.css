@@ -208,6 +208,7 @@ details.ref > summary { cursor: pointer; color: var(--gold-hi); font-family: var
 details.ref > summary::after { content: '展開 ▾'; font-family: var(--font-body); font-size: 13px; color: var(--muted); }
 details.ref[open] > summary::after { content: '收合 ▴'; }
 details.ref[open] { gap: var(--space-3); }
+.ref-body { display: flex; flex-direction: column; gap: 14px; margin-top: var(--space-3); }
 
 /* 規則說明 */
 .rules { display: flex; flex-direction: column; gap: 0.4em; line-height: 1.75; }
@@ -220,6 +221,35 @@ details.ref[open] { gap: var(--space-3); }
 .rules-table { width: 100%; border-collapse: collapse; font-size: 15px; }
 .rules-table th, .rules-table td { border: 1px solid rgba(216, 176, 106, 0.3); padding: 0.4em 0.6em; text-align: left; vertical-align: top; }
 .rules-table th { color: var(--muted); font-weight: 400; }
+
+/* 語音面板（設計系統 VoicePanel） */
+.voice-panel { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-lg); border: 1.5px solid var(--gold-line); background: var(--panel); position: relative; }
+.voice-join { display: flex; flex-direction: column; gap: 6px; }
+.voice-join .hint { text-align: center; margin: 0; }
+.voice-row { display: flex; align-items: center; gap: 0.6em; }
+.voice-row b { font-family: var(--font-display); font-weight: 400; color: var(--gold-hi); }
+.voice-row .hint { flex: 1; margin: 0; font-size: 13px; }
+.live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); animation: live 1.6s ease-in-out infinite; }
+@keyframes live { 50% { opacity: 0.35; } }
+.btn-sm { padding: 0.25em 0.9em; font-size: 13px; min-height: 0; }
+.voice-seats { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.voice-seats li { display: inline-flex; align-items: center; gap: 0.3em; font-size: 14px; padding: 0.2em 0.7em; border-radius: var(--radius-pill); border: 1px solid var(--gold-line); background: var(--panel-2); transition: box-shadow 0.2s, border-color 0.2s; }
+.voice-seats li small { font-size: 11px; color: var(--muted); }
+.voice-seats li.away { opacity: 0.45; border-style: dashed; }
+.voice-seats li.talking { border-color: var(--ok); box-shadow: 0 0 0 2px rgba(127, 209, 160, 0.45), 0 0 14px rgba(127, 209, 160, 0.5); }
+.voice-mic { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.voice-mic button:only-child { grid-column: 1 / -1; }
+.mic-btn, .ptt-btn { min-height: 52px; border-radius: var(--radius-md); border: 1.5px solid var(--gold-line); background: var(--panel-2); color: var(--ink); font-size: 16px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.mic-btn.on, .ptt-btn.on { background: linear-gradient(180deg, #d8f5e3, #7fd1a0); color: #0b2a1b; border-color: var(--ok); box-shadow: 0 0 16px rgba(127, 209, 160, 0.5); }
+.mic-btn:disabled, .ptt-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.signals { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-btn { font-size: 13px; padding: 0.3em 0.8em; border-radius: var(--radius-pill); border: 1px solid var(--gold-line); background: transparent; color: var(--gold-hi); }
+.chip-btn:active { background: rgba(216, 176, 106, 0.2); }
+.nomic { display: flex; align-items: center; gap: 0.5em; font-size: 13px; color: var(--muted); }
+.nomic input { width: 18px; height: 18px; accent-color: var(--gold); }
+.signal-pop { position: fixed; left: 50%; top: 104px; transform: translateX(-50%); z-index: 47; padding: 0.4em 1.2em; border-radius: var(--radius-pill); background: rgba(10, 34, 38, 0.96); border: 1.5px solid var(--gold-hi); color: var(--gold-hi); white-space: nowrap; animation: turn-in 0.4s ease-out both; box-shadow: var(--shadow-panel); }
+.signal-pop + .signal-pop { top: 144px; }
+.signal-pop + .signal-pop + .signal-pop { top: 184px; }
 
 @media (min-width: 900px) {
   .ingame-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--space-4); align-items: start; }

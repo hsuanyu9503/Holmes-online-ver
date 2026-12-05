@@ -1,8 +1,7 @@
 # 複製成 .dev.vars 供本機 wrangler dev 使用（不要提交 .dev.vars）
 TOKEN_SECRET=請換成至少32字元的隨機字串
 
-# P4 語音驗證（選填，見 docs/voice-spike.md）
+# 語音模式（選填，見 docs/voice-setup.md）
 # LIVEKIT_URL=wss://你的專案.livekit.cloud
 # LIVEKIT_API_KEY=
 # LIVEKIT_API_SECRET=
-# SPIKE_KEY=

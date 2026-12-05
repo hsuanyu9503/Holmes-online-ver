@@ -8,6 +8,7 @@ import worker, { type Env } from '../../../worker/src/index.ts';
 import { GameRoom } from '../../../worker/src/game-room.ts';
 import { verifyToken } from '../../../worker/src/auth.ts';
 import { FakeState } from '../../../worker/test/fakes.ts';
+import { VoiceMeter } from '../../../worker/src/voice/controller.ts';
 
 export const SECRET = 'e2e-secret-0123456789-abcdefghijklmnopqrstuvwxyz';
 const WEB = new URL('../../', import.meta.url).pathname;
@@ -43,16 +44,39 @@ export class Backend {
   server!: Server;
   port = 0;
   private pump: ReturnType<typeof setInterval> | null = null;
+  /** 語音：伺服器對 LiveKit 的每一次 API 呼叫 */
+  liveKitCalls: { method: string; body: any }[] = [];
+  onLiveKit: ((method: string, body: any) => Promise<void>) | null = null;
+  private origFetch = globalThis.fetch;
 
-  constructor() {
+  constructor(opts: { voice?: boolean } = {}) {
     const rooms = this.rooms;
+    const self = this;
+    const voiceEnv = opts.voice ? (() => {
+      const meter = new VoiceMeter(new FakeState() as any);
+      // 攔截 GameRoom 對 LiveKit 的 HTTP 呼叫
+      globalThis.fetch = (async (input: any, init?: RequestInit) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (!url.includes('.livekit.cloud/twirp/')) return self.origFetch(input, init);
+        const method = url.split('/').pop()!;
+        const body = JSON.parse(String(init?.body ?? '{}'));
+        self.liveKitCalls.push({ method, body });
+        await self.onLiveKit?.(method, body);
+        return new Response('{}', { status: 200 });
+      }) as typeof fetch;
+      return {
+        LIVEKIT_URL: 'wss://e2e.livekit.cloud', LIVEKIT_API_KEY: 'APIe2e', LIVEKIT_API_SECRET: 'e2e-livekit-secret-0123456789abcdef',
+        VOICE_METER: { idFromName: () => ({}), get: () => ({ fetch: (i: string, n?: RequestInit) => meter.fetch(new Request(i, n)) }) },
+      };
+    })() : {};
     this.env = {
+      ...voiceEnv,
       TOKEN_SECRET: SECRET,
       GAME_ROOM: {
         idFromName: (name: string) => ({ name, toString: () => name }),
         get: (id: { name: string }) => ({
           fetch: async (input: Request | string, init?: RequestInit) => {
-            if (!rooms.has(id.name)) rooms.set(id.name, new GameRoom(new FakeState() as any, {} as Env));
+            if (!rooms.has(id.name)) rooms.set(id.name, new GameRoom(new FakeState() as any, self.env));
             return rooms.get(id.name)!.fetch(input instanceof Request ? input : new Request(input, init));
           },
         }),
@@ -91,7 +115,7 @@ export class Backend {
     return `http://127.0.0.1:${this.port}`;
   }
 
-  stop() { this.server?.close(); if (this.pump) clearInterval(this.pump); }
+  stop() { this.server?.close(); if (this.pump) clearInterval(this.pump); globalThis.fetch = this.origFetch; }
 
   /** 把瀏覽器的 WebSocket 接到行程內的 GameRoom。 */
   async attachWebSockets(context: any) {
