@@ -6,14 +6,16 @@
 //   POST /api/rooms/:code/join         以暱稱加入（需 token）
 //   POST /api/rooms/:code/reclaim      換裝置申請回到座位（需 token）
 //   GET  /ws/:code?token=...           升級為 WebSocket，轉交該房間的 GameRoom
+//   POST /api/voice-spike/*            P4 語音技術驗證（需 SPIKE_KEY，驗證後移除）
 //   其他                               靜態網頁（ASSETS）
 
 import { isRoomCode, newPlayerId, newRoomCode, signToken, verifyToken } from './auth.ts';
 import type { Settings } from '../../packages/game-core/src/index.ts';
+import { handleVoiceSpike, type SpikeEnv } from './voice/spike.ts';
 
 export { GameRoom } from './game-room.ts';
 
-export interface Env {
+export interface Env extends SpikeEnv {
   GAME_ROOM: DurableObjectNamespace;
   TOKEN_SECRET: string;
   ASSETS?: Fetcher;
@@ -54,6 +56,9 @@ export default {
     const url = new URL(req.url);
     const path = url.pathname;
     if (!env.TOKEN_SECRET || env.TOKEN_SECRET.length < 32) return json({ error: 'SERVER_MISCONFIGURED' }, 500);
+
+    // ── P4-spike 語音驗證（需 SPIKE_KEY） ──
+    if (path.startsWith('/api/voice-spike/')) return handleVoiceSpike(req, env, path.slice('/api/voice-spike/'.length));
 
     // ── 身分 ──
     if (path === '/api/session' && req.method === 'POST') {

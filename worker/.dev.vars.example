@@ -1,2 +1,8 @@
 # 複製成 .dev.vars 供本機 wrangler dev 使用（不要提交 .dev.vars）
 TOKEN_SECRET=請換成至少32字元的隨機字串
+
+# P4 語音驗證（選填，見 docs/voice-spike.md）
+# RTK_ACCOUNT_ID=
+# RTK_APP_ID=
+# RTK_API_TOKEN=
+# SPIKE_KEY=

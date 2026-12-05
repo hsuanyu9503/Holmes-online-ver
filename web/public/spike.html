@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>606 情報局｜P4 語音技術驗證</title>
+<style>
+  :root { --bg:#071a1e; --panel:#0c272c; --gold:#d8b06a; --gold-hi:#f6dc9f; --ink:#f3ead6; --muted:#a9bab4; --danger:#e46d5c; --ok:#7fd1a0; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui, "Noto Sans TC", sans-serif; }
+  header { padding:12px 16px; border-bottom:1px solid rgba(216,176,106,.4); }
+  header b { color:var(--gold-hi); }
+  main { max-width:900px; margin:auto; padding:12px; display:grid; gap:12px; }
+  section { background:var(--panel); border:1px solid rgba(216,176,106,.35); border-radius:14px; padding:12px; }
+  h2 { margin:0 0 8px; font-size:16px; color:var(--gold-hi); }
+  input, button, select { font:inherit; color:inherit; }
+  input { background:rgba(255,255,255,.06); border:1px solid rgba(216,176,106,.45); border-radius:8px; padding:6px 8px; width:100%; }
+  button { background:rgba(216,176,106,.15); border:1px solid var(--gold); border-radius:8px; padding:6px 10px; cursor:pointer; }
+  button.big { font-size:18px; padding:10px 16px; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin:6px 0; }
+  .row > input { flex:1 1 160px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td, th { border-bottom:1px solid rgba(216,176,106,.2); padding:6px 4px; text-align:left; vertical-align:top; }
+  pre { margin:0; white-space:pre-wrap; word-break:break-all; font-size:12px; background:rgba(0,0,0,.3); padding:8px; border-radius:8px; max-height:300px; overflow:auto; }
+  .muted { color:var(--muted); font-size:13px; }
+  .ok { color:var(--ok); } .err { color:var(--danger); }
+  .pill { display:inline-block; padding:1px 8px; border-radius:999px; border:1px solid var(--gold); font-size:12px; }
+  .talk { background:var(--ok); color:#071a1e; border-color:var(--ok); }
+  a { color:var(--gold-hi); word-break:break-all; }
+</style>
+</head>
+<body>
+<header><b>606 情報局</b>｜P4 語音技術驗證（RealtimeKit） <span class="muted">驗證完成後此頁會移除</span></header>
+<main id="main"></main>
+<script type="module">
+const SDK_URL = 'https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit@2.0.2/+esm';
+const $ = (sel, el = document) => el.querySelector(sel);
+const params = new URLSearchParams(location.search);
+const store = { get: (k, d = '') => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+const t0 = performance.now();
+const stamp = () => `${new Date().toLocaleTimeString('zh-TW', { hour12: false })}.${String(Date.now() % 1000).padStart(3, '0')}`;
+function log(msg, cls = '') {
+  const el = $('#log'); if (!el) return;
+  el.innerHTML = `<span class="${cls}">[${stamp()}] ${String(msg).replace(/</g, '&lt;')}</span>\n` + el.innerHTML;
+}
+function plain(obj, depth = 0) {
+  // 把 SDK 物件（可能是 class + getter）轉成可顯示的純資料
+  if (obj === null || typeof obj !== 'object' || depth > 3) return obj;
+  if (Array.isArray(obj)) return obj.map((x) => plain(x, depth + 1));
+  const out = {};
+  const keys = new Set(Object.keys(obj));
+  let proto = Object.getPrototypeOf(obj);
+  while (proto && proto !== Object.prototype) {
+    for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(proto))) if (d.get) keys.add(k);
+    proto = Object.getPrototypeOf(proto);
+  }
+  for (const k of keys) {
+    if (k.startsWith('_') || k === 'logger' || k === 'telemetry') continue;
+    try { const v = obj[k]; if (typeof v !== 'function') out[k] = plain(v, depth + 1); } catch {}
+  }
+  return out;
+}
+
+// ───────────────────────── 參與端（?join=TOKEN） ─────────────────────────
+if (params.get('join')) {
+  $('#main').innerHTML = `
+    <section>
+      <h2>參與端：${(params.get('name') || '測試者').replace(/</g, '')}</h2>
+      <div class="row"><button class="big" id="joinBtn">加入語音</button>
+        <button id="micOn" disabled>開麥</button><button id="micOff" disabled>關麥</button>
+        <label class="muted"><input type="checkbox" id="manualAudio" style="width:auto"> 手動播放遠端聲音（聽不到別人時再勾）</label></div>
+      <div class="row muted">狀態：<span id="state">未加入</span>　preset：<span id="preset">-</span>　我的麥克風：<span id="selfAudio">關</span></div>
+    </section>
+    <section><h2>其他參與者</h2><table><thead><tr><th>名稱</th><th>preset</th><th>麥克風</th></tr></thead><tbody id="peers"></tbody></table></section>
+    <section><h2>我的權限（preset 決定，每秒檢查一次變化）</h2><pre id="perm">-</pre></section>
+    <section><h2>事件紀錄（時間精確到毫秒，可對照控制端的切換時間）</h2><pre id="log"></pre></section>
+    <div id="audios" hidden></div>`;
+  let meeting = null, lastPerm = '', lastPreset = '';
+  const peersAudio = new Map();
+
+  function renderPeers() {
+    if (!meeting) return;
+    const list = meeting.participants.joined.toArray ? meeting.participants.joined.toArray() : [...meeting.participants.joined.values()];
+    $('#peers').innerHTML = list.map((p) => `<tr><td>${p.name}</td><td>${p.presetName ?? p.preset_name ?? '-'}</td>
+      <td><span class="pill ${p.audioEnabled ? 'talk' : ''}">${p.audioEnabled ? '開' : '關'}</span></td></tr>`).join('') || '<tr><td colspan="3" class="muted">目前沒有其他人</td></tr>';
+    if ($('#manualAudio').checked) {
+      for (const p of list) {
+        if (p.audioEnabled && p.audioTrack && !peersAudio.has(p.id)) {
+          const a = document.createElement('audio'); a.autoplay = true; a.srcObject = new MediaStream([p.audioTrack]);
+          $('#audios').appendChild(a); peersAudio.set(p.id, a);
+        } else if (!p.audioEnabled && peersAudio.has(p.id)) { peersAudio.get(p.id).remove(); peersAudio.delete(p.id); }
+      }
+    }
+  }
+  function checkPerm() {
+    if (!meeting) return;
+    const permJson = JSON.stringify(plain(meeting.self.permissions), null, 2);
+    const preset = meeting.self.presetName ?? meeting.self.preset?.name ?? '';
+    if (permJson !== lastPerm) { if (lastPerm) log('偵測到權限變化（未重新加入）', 'ok'); lastPerm = permJson; $('#perm').textContent = permJson; }
+    if (preset !== lastPreset) { if (lastPreset) log(`preset 變為 ${preset}`, 'ok'); lastPreset = preset; $('#preset').textContent = preset || '-'; }
+    $('#state').textContent = meeting.self.roomState ?? '-';
+    $('#selfAudio').textContent = meeting.self.audioEnabled ? '開' : '關';
+  }
+
+  $('#joinBtn').onclick = async () => {
+    $('#joinBtn').disabled = true;
+    try {
+      log('載入 SDK…');
+      const mod = await import(SDK_URL);
+      const RTK = mod.default ?? mod.RealtimeKitClient ?? window.RealtimeKitClient;
+      meeting = await RTK.init({ authToken: params.get('join'), defaults: { audio: false, video: false } });
+      window.meeting = meeting; // 方便在開發者工具檢查
+      const self = meeting.self;
+      self.on('roomJoined', () => { log('roomJoined', 'ok'); renderPeers(); });
+      self.on('roomLeft', (e) => log(`roomLeft：${e?.state ?? JSON.stringify(e)}`, 'err'));
+      self.on('audioUpdate', (e) => log(`自己的 audioUpdate：audioEnabled=${e?.audioEnabled}`));
+      self.on('mediaPermissionError', (e) => log(`mediaPermissionError：${e?.kind} ${e?.message}`, 'err'));
+      for (const ev of ['permissionsUpdate', 'presetUpdate', 'stageStatusUpdate']) self.on?.(ev, (e) => log(`self ${ev}：${JSON.stringify(plain(e))}`, 'ok'));
+      self.permissions?.on?.('*', (...a) => log(`permissions 事件：${JSON.stringify(plain(a))}`, 'ok'));
+      const joined = meeting.participants.joined;
+      for (const ev of ['participantJoined', 'participantLeft', 'audioUpdate']) joined.on(ev, (p) => { log(`${ev}：${p?.name ?? ''} audio=${p?.audioEnabled}`); renderPeers(); });
+      await (meeting.join ? meeting.join() : meeting.joinRoom());
+      $('#micOn').disabled = false; $('#micOff').disabled = false;
+      setInterval(() => { checkPerm(); renderPeers(); }, 1000);
+      checkPerm();
+    } catch (e) {
+      log(`加入失敗：${e?.message ?? e}`, 'err'); console.error(e); $('#joinBtn').disabled = false;
+    }
+  };
+  $('#micOn').onclick = async () => {
+    const t = performance.now();
+    try { await meeting.self.enableAudio(); log(`enableAudio 成功（${Math.round(performance.now() - t)} ms）`, 'ok'); }
+    catch (e) { log(`enableAudio 失敗：${e?.message ?? e}`, 'err'); }
+    checkPerm();
+  };
+  $('#micOff').onclick = async () => {
+    try { await meeting.self.disableAudio(); log('disableAudio 成功'); } catch (e) { log(`disableAudio 失敗：${e?.message ?? e}`, 'err'); }
+    checkPerm();
+  };
+} else {
+// ───────────────────────── 控制端 ─────────────────────────
+  $('#main').innerHTML = `
+    <section>
+      <h2>1. 設定</h2>
+      <div class="row"><input id="key" type="password" placeholder="SPIKE_KEY（部署時設定的驗證金鑰）"></div>
+      <div class="row"><input id="listen" placeholder="聆聽 preset 名稱"><input id="speak" placeholder="發言 preset 名稱"></div>
+      <p class="muted">preset 名稱需與 RealtimeKit 控制台建立的一致（預設 606_listener／606_speaker）。</p>
+    </section>
+    <section>
+      <h2>2. 會議</h2>
+      <div class="row"><button id="mk">建立測試會議</button><span id="mid" class="muted">尚未建立</span></div>
+      <div class="row"><input id="pname" placeholder="參與者名稱，例如 A"><button id="add">新增參與者（聆聽）</button></div>
+      <table><thead><tr><th>名稱</th><th>目前 preset</th><th>操作</th><th>加入連結（在另一個裝置或視窗開啟）</th></tr></thead><tbody id="plist"></tbody></table>
+      <div class="row"><button id="kick">踢出所有人</button><button id="end">結束會議（INACTIVE）</button><button id="sess">查詢目前通話</button></div>
+    </section>
+    <section><h2>紀錄（含每次 API 呼叫耗時）</h2><pre id="log"></pre></section>`;
+  const key = $('#key'), listen = $('#listen'), speak = $('#speak');
+  key.value = store.get('606.spike.key'); listen.value = store.get('606.spike.listen', '606_listener'); speak.value = store.get('606.spike.speak', '606_speaker');
+  for (const [el, k] of [[key, '606.spike.key'], [listen, '606.spike.listen'], [speak, '606.spike.speak']]) el.onchange = () => store.set(k, el.value.trim());
+  let meetingId = '';
+  const people = [];
+
+  async function api(path, body) {
+    const res = await fetch(`/api/voice-spike/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Spike-Key': key.value.trim() }, body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) throw new Error(`${res.status} ${data.error ?? ''}`);
+    return data;
+  }
+  function render() {
+    $('#plist').innerHTML = people.map((p, i) => {
+      const link = `${location.origin}/spike.html?join=${encodeURIComponent(p.token)}&name=${encodeURIComponent(p.name)}`;
+      return `<tr><td>${p.name}</td><td>${p.preset}</td>
+        <td><button data-i="${i}" data-p="speak">設為發言</button> <button data-i="${i}" data-p="listen">設為聆聽</button></td>
+        <td><a href="${link}" target="_blank">開啟</a> <button data-copy="${i}">複製</button></td></tr>`;
+    }).join('');
+    for (const b of $('#plist').querySelectorAll('button[data-p]')) b.onclick = () => setPreset(Number(b.dataset.i), b.dataset.p === 'speak' ? speak.value.trim() : listen.value.trim());
+    for (const b of $('#plist').querySelectorAll('button[data-copy]')) b.onclick = async () => {
+      const p = people[Number(b.dataset.copy)];
+      await navigator.clipboard.writeText(`${location.origin}/spike.html?join=${encodeURIComponent(p.token)}&name=${encodeURIComponent(p.name)}`);
+      log(`已複製 ${p.name} 的加入連結`);
+    };
+  }
+  async function setPreset(i, preset) {
+    const p = people[i];
+    log(`送出：${p.name} → ${preset}`);
+    try { const r = await api('preset', { meetingId, participantId: p.id, preset }); p.preset = preset; log(`完成：${p.name} → ${preset}（API ${r.ms} ms）`, 'ok'); render(); }
+    catch (e) { log(`切換失敗：${e.message}`, 'err'); }
+  }
+  $('#mk').onclick = async () => {
+    try { const r = await api('meeting', {}); meetingId = r.data.id; people.length = 0; render(); $('#mid').textContent = `會議 ${meetingId}`; log(`建立會議（${r.ms} ms）`, 'ok'); }
+    catch (e) { log(`建立失敗：${e.message}`, 'err'); }
+  };
+  $('#add').onclick = async () => {
+    if (!meetingId) return log('請先建立會議', 'err');
+    const name = $('#pname').value.trim() || `測試者${people.length + 1}`;
+    try { const r = await api('participant', { meetingId, name, preset: listen.value.trim() }); people.push({ name, id: r.data.id, token: r.data.token, preset: listen.value.trim() }); render(); log(`新增 ${name}（${r.ms} ms）`, 'ok'); $('#pname').value = ''; }
+    catch (e) { log(`新增失敗：${e.message}`, 'err'); }
+  };
+  $('#kick').onclick = async () => { try { const r = await api('kick-all', { meetingId }); log(`踢出所有人：${JSON.stringify(r.data)}（${r.ms} ms）`, 'ok'); } catch (e) { log(`失敗：${e.message}`, 'err'); } };
+  $('#end').onclick = async () => { try { const r = await api('end', { meetingId }); log(`會議已結束（${r.ms} ms）`, 'ok'); } catch (e) { log(`失敗：${e.message}`, 'err'); } };
+  $('#sess').onclick = async () => { try { const r = await api('session', { meetingId }); log(`目前通話：${JSON.stringify(r.data).slice(0, 600)}`); } catch (e) { log(`失敗：${e.message}`, 'err'); } };
+}
+</script>
+</body>
+</html>

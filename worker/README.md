@@ -10,8 +10,12 @@ Cloudflare Worker + 每個房間一個 Durable Object（`GameRoom`）。遊戲�
 | `src/game-room.ts` | `GameRoom` Durable Object：套用指令、儲存、逐人推送、alarm 計時、上下線 |
 | `src/auth.ts` | 玩家 token（HMAC-SHA256）、房號產生 |
 | `src/crypto-rng.ts` | 正式環境亂數（crypto，無取模偏差） |
-| `public/index.html` | **P2 連線測試頁**（不是正式畫面，正式介面在 P3／P5） |
+| `src/voice/realtimekit.ts` | RealtimeKit REST API 用戶端（P4） |
+| `src/voice/spike.ts` | P4 語音驗證 API `/api/voice-spike/*`（需 `SPIKE_KEY`，驗證後移除） |
 | `test/connection.test.ts` | 15 個連線測試（以模擬的 Durable Object 環境執行） |
+| `test/voice.test.ts` | 3 個語音驗證 API 測試 |
+
+靜態網頁由 `web/` 建置到 `web/dist`，Worker 以 assets 方式提供（`/api/*`、`/ws/*` 先交給 Worker，其餘路徑回傳前端單頁應用）。
 
 ## API
 
@@ -32,7 +36,7 @@ Cloudflare Worker + 每個房間一個 Durable Object（`GameRoom`）。遊戲�
 ## 本機測試
 
 ```bash
-npm test          # 15 個連線測試（不需要 Cloudflare 帳號）
+npm test          # 18 個測試（不需要 Cloudflare 帳號）
 npm run typecheck
 ```
 
@@ -44,8 +48,8 @@ npm run typecheck
 2. 登入：`npx wrangler login`
 3. 設定 token 密鑰（至少 32 字元的隨機字串，只需做一次）：
    `npx wrangler secret put TOKEN_SECRET`
-4. 部署：`cd worker && npx wrangler deploy`
-5. 打開部署後的網址（`https://606-online.<你的帳號>.workers.dev`），就是連線測試頁。
+4. 部署：在專案根目錄 `npm run deploy`（先建置 web 再部署）
+5. 打開部署後的網址（`https://606-online.<你的帳號>.workers.dev`）就是遊戲首頁；連線測試頁在 `/dev.html`。
 
 本機開發：把 `.dev.vars.example` 複製成 `.dev.vars` 並填入密鑰，執行 `npx wrangler dev`。
 
