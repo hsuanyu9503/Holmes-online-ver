@@ -1,5 +1,5 @@
 // 遊戲畫面的共用元件：情報卡、線索紀錄、倒數、步驟標籤。
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { ClueEntry, ClueResult, MemberView } from '../../../packages/game-core/src/index.ts';
 
 export const COLS = ['A', 'B', 'C', 'D'];
@@ -20,12 +20,13 @@ export function Board({ title, cells, answerIndex, guessIndex, selected, onSelec
             <div key={`h${r}`} className="h">{r + 1}</div>,
             ...[0, 1, 2, 3].map((c) => {
               const i = r * 4 + c;
+              const style = { ['--i' as string]: i };
               const cls = `cell${i === answerIndex ? ' answer' : ''}${i === guessIndex ? ' guessed' : ''}${i === selected ? ' picked' : ''}`;
               const label = `${COLS[c]}${r + 1} ${cells[i]}`;
               const mark = i === guessIndex ? <span className="mark">臥底猜</span> : i === answerIndex ? <span className="mark ans">答案</span> : null;
               return onSelect
-                ? <button key={i} type="button" role="radio" aria-checked={i === selected} aria-label={label} className={cls} onClick={() => onSelect(i)}>{cells[i]}</button>
-                : <div key={i} role="gridcell" aria-label={label} className={cls}>{cells[i]}{mark}</div>;
+                ? <button key={i} type="button" role="radio" aria-checked={i === selected} aria-label={label} className={cls} style={style} onClick={() => onSelect(i)}>{cells[i]}</button>
+                : <div key={i} role="gridcell" aria-label={label} className={cls} style={style}>{cells[i]}{mark}</div>;
             }),
           ])}
         </div>
@@ -114,4 +115,17 @@ export function ClueLog({ members, clues, order, currentSeat, secondsLeft, mySea
       })}
     </ul>
   );
+}
+
+/** 是否為寬螢幕（1000px 以上，左右兩欄） */
+export function useWide() {
+  const q = '(min-width: 1000px)';
+  const [wide, setWide] = useState(() => typeof matchMedia === 'function' && matchMedia(q).matches);
+  useEffect(() => {
+    const m = matchMedia(q);
+    const f = () => setWide(m.matches);
+    m.addEventListener('change', f);
+    return () => m.removeEventListener('change', f);
+  }, []);
+  return wide;
 }

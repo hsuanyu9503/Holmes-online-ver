@@ -251,8 +251,16 @@ details.ref[open] { gap: var(--space-3); }
 .signal-pop + .signal-pop { top: 144px; }
 .signal-pop + .signal-pop + .signal-pop { top: 184px; }
 
-@media (min-width: 900px) {
-  .ingame-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--space-4); align-items: start; }
+/* 情報卡進場（逐格） */
+.board .cell { animation: cell-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; animation-delay: calc(var(--i, 0) * 22ms); }
+@keyframes cell-in { from { opacity: 0; transform: translateY(6px) scale(0.92); } to { opacity: 1; transform: none; } }
+
+@media (min-width: 1000px) {
+  .board .cell { min-height: 72px; font-size: 20px; }
+  .board .h { font-size: 16px; }
+  .chat .msgs { height: min(56dvh, 560px); }
+  .flipcard { width: 260px; }
+  .hold.slim { min-height: 100px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .die3d .body { transition: none !important; }

@@ -19,6 +19,8 @@ type Send = (cmd: Command, okText?: string) => Promise<boolean>;
 interface Props { view: View; send: Send; serverNow: () => number; conn: RoomConnection; signals: { seat: number; signal: string; at: number }[] }
 
 const CLUE_MAX = 30;
+/** 寬螢幕採左右兩欄的階段（其餘維持置中單欄） */
+const WIDE_PHASES = ['clue', 'discussion', 'vote_pending', 'vote_1', 'vote_2', 'guess', 'answer'];
 const len = (s: string) => [...s].length;
 
 export function InGame({ view, send, serverNow, conn, signals }: Props) {
@@ -56,12 +58,12 @@ export function InGame({ view, send, serverNow, conn, signals }: Props) {
 
   return (
     <VoiceProvider conn={conn} view={view} send={send}>
-      <div className="screen">
+      <div className={`screen${WIDE_PHASES.includes(shownPhase) ? ' wide' : ''}`}>
         <Plaque>{PHASE_NAME[shownPhase] ?? shownPhase}</Plaque>
         {rd && <div className="summary"><span>第 {rd.number} 輪</span><span>{rd.seats.length} 人參與</span></div>}
         {notice}
         <VoicePanel view={view} send={send} signals={signals} />
-        {body}
+        <div className="phase-in" key={shownPhase}>{body}</div>
       </div>
     </VoiceProvider>
   );
@@ -149,30 +151,27 @@ function Clue({ view, send, now }: { view: View; send: Send; now: number }) {
   return (
     <>
       {alert}
-      <div className={`turnbar${mine ? ' mine' : ''}`} aria-live="polite">
-        <div className="who">
-          <small>第 {Math.min(rd.clues!.length + 1, c.order.length)} / {c.order.length} 位</small>
-          <b>{c.currentSeat === null ? '—' : mine ? '輪到你了' : `輪到 ${seatName(view.members, c.currentSeat)}`}</b>
+      <div className="stage">
+        <div className="col sticky">
+          <div className="o4" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <Board title={rd.deckTitle} cells={rd.cells ?? []} />
+            {rd.dice && <p className="hint" style={{ textAlign: 'center', margin: 0 }}>本輪骰值 <MiniDice dice={rd.dice} /></p>}
+          </div>
         </div>
-        {c.turnDeadline && <Countdown deadline={c.turnDeadline} total={total} now={now} />}
-      </div>
-
-      {mine && <ClueAction key={c.turnDeadline} view={view} send={send} seconds={total / 1000} />}
-
-      {view.you.role && (
-        <div className="row" style={{ alignItems: 'center', flexWrap: 'nowrap' }}>
-          <HoldBox size="slim" label="按住查看身分與代號"><SecretContent view={view} compact /></HoldBox>
-        </div>
-      )}
-
-      <div className="ingame-grid">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <Board title={rd.deckTitle} cells={rd.cells ?? []} />
-          {rd.dice && <p className="hint" style={{ textAlign: 'center' }}>本輪骰值 <MiniDice dice={rd.dice} /></p>}
-        </div>
-        <div className="panel">
-          <h3>線索紀錄</h3>
-          <ClueLog members={view.members} clues={rd.clues ?? []} order={c.order} currentSeat={c.currentSeat} secondsLeft={secondsLeft} mySeat={mySeat} />
+        <div className="col">
+          <div className={`turnbar o1${mine ? ' mine' : ''}`} aria-live="polite">
+            <div className="who">
+              <small>第 {Math.min(rd.clues!.length + 1, c.order.length)} / {c.order.length} 位</small>
+              <b>{c.currentSeat === null ? '—' : mine ? '輪到你了' : `輪到 ${seatName(view.members, c.currentSeat)}`}</b>
+            </div>
+            {c.turnDeadline && <Countdown deadline={c.turnDeadline} total={total} now={now} />}
+          </div>
+          {mine && <div className="o2"><ClueAction key={c.turnDeadline} view={view} send={send} seconds={total / 1000} /></div>}
+          {view.you.role && <div className="o3"><HoldBox size="slim" label="按住查看身分與代號"><SecretContent view={view} compact /></HoldBox></div>}
+          <div className="panel o5">
+            <h3>線索紀錄</h3>
+            <ClueLog members={view.members} clues={rd.clues ?? []} order={c.order} currentSeat={c.currentSeat} secondsLeft={secondsLeft} mySeat={mySeat} />
+          </div>
         </div>
       </div>
     </>
