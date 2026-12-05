@@ -112,7 +112,7 @@ export function project(s: State, viewerId: string, now: number): View {
   if (!rd || s.phase === 'lobby' || s.phase === 'closed') return view;
 
   const inRound = me?.seat != null && rd.seats.includes(me.seat);
-  const diceRevealed = rd.diceRolledAt !== null && now >= rd.diceRolledAt + T.DICE_REVEAL;
+  const diceRevealed = rd.diceRolledAt !== null && (rd.diceShown === true || now >= rd.diceRolledAt + T.DICE_REVEAL);
 
   // ── 私人資料 ──
   if (inRound) {

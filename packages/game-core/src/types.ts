@@ -96,6 +96,8 @@ export interface RoundState {
   dice: { d1: number; d2: number } | null;
   secretCode: string | null;
   diceRolledAt: number | null;
+  /** 骰值已放行（擲骰 3 秒後由計時器設定，用來觸發推送） */
+  diceShown?: boolean;
   clueOrder: number[];
   clueIndex: number;
   clues: ClueEntry[];

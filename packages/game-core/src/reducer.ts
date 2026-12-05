@@ -467,6 +467,7 @@ function doRoll(r: Run, now: number) {
   rd.dice = rollDice(r.ctx.rng);
   rd.secretCode = codeForDice(rd.codeMap, rd.dice.d1, rd.dice.d2);
   rd.diceRolledAt = now;
+  rd.diceShown = false;
   rd.phaseEnteredAt = now;
   r.s.phase = 'dossier';
 }
@@ -672,6 +673,7 @@ function candidateTimers(s: State): Timer[] {
       }
       break;
     case 'dossier':
+      if (!rd.diceShown) out.push({ at: rd.diceRolledAt! + T.DICE_REVEAL, fire: (r) => { round(r).diceShown = true; } });
       out.push({ at: rd.diceRolledAt! + T.DOSSIER_TO_CLUE, fire: (r, at) => enterClue(r, at) });
       break;
     case 'clue': {
