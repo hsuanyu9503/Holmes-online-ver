@@ -5,7 +5,7 @@ import type {
   Command, Ctx, Effect, Envelope, ErrorCode, Member, ReduceOutput, Result, RoundState, Settings, State, VoteResult,
 } from './types.ts';
 import { buildCodeMap, codeForDice, codeToIndex, rollDice } from './codes.ts';
-import { drawDeck } from './decks.ts';
+import { DECK_RULES, deckPool, drawDeck, validateDeck } from './decks.ts';
 import { shuffle } from './rng.ts';
 
 export const T = {
@@ -26,6 +26,7 @@ export const LIMITS = { MAX_SEATS: 8, MIN_PLAYERS: 3, NAME: 24, CLUE: 30, CHAT: 
 
 const DEFAULT_SETTINGS: Settings = {
   mode: 'text', hostMode: 'auto', discussionSeconds: 300, clueSeconds: null, voteSeconds: 90, guessSeconds: 60,
+  deckSource: 'builtin',
 };
 
 const len = (s: string) => [...s].length;
@@ -321,6 +322,29 @@ function handle(r: Run, c: Command) {
       return;
     }
     case 'approveSeatReclaim': return approveReclaim(r, c.seat, now);
+    case 'rotateScreenKey': {
+      requireHost(r);
+      if (r.s.settings.mode !== 'onsite') fail('WRONG_MODE');
+      const A = 'abcdefghijkmnpqrstuvwxyz23456789';
+      r.s.screenKey = Array.from({ length: 24 }, () => A[r.ctx.rng.int(A.length)]).join('');
+      return;
+    }
+    case 'setCustomDecks': {
+      if (r.actor !== 'system') fail('NOT_HOST');
+      requirePhase(r, 'lobby');
+      if (!Array.isArray(c.decks) || c.decks.length > DECK_RULES.PER_ACCOUNT) fail('INVALID_DECK');
+      const decks = c.decks.map((d, i) => {
+        const v = validateDeck(d);
+        if (!v.ok || typeof d.id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(d.id)) fail('INVALID_DECK');
+        return { id: d.id, title: (v as any).title as string, words: (v as any).words as string[] };
+      });
+      r.s.customDecks = decks;
+      r.s.customDecksOwner = decks.length ? String(c.owner ?? '').slice(0, 40) : null;
+      // 換了題組：清掉本循環的自訂抽題紀錄；沒有自訂題組時退回只用內建
+      r.s.usedDecks = r.s.usedDecks.filter((id) => !id.startsWith('c:'));
+      if (!decks.length) r.s.settings = { ...r.s.settings, deckSource: 'builtin' };
+      return;
+    }
     case 'presence': {
       if (r.actor !== 'system') fail('NOT_MEMBER');
       const m = r.s.members[c.playerId];
@@ -377,8 +401,10 @@ function updateSettings(r: Run, patch: Partial<Settings>, hostPlays: boolean | u
   const ok = {
     mode: ['text', 'voice', 'onsite'], hostMode: ['auto', 'manual'], discussionSeconds: [180, 300, 480, 600, null],
     clueSeconds: [30, 45, 60, 90, null], voteSeconds: [60, 90, 120], guessSeconds: [30, 60, 90],
+    deckSource: ['builtin', 'mixed', 'custom'],
   } as Record<string, unknown[]>;
   for (const [k, v] of Object.entries(patch)) if (!ok[k] || !ok[k].includes(v)) fail('INVALID_SETTING');
+  if (patch.deckSource && patch.deckSource !== 'builtin' && !(r.s.customDecks?.length)) fail('NO_CUSTOM_DECKS');
   const prevMode = r.s.settings.mode;
   r.s.settings = { ...r.s.settings, ...patch };
   if (prevMode === 'voice' && r.s.settings.mode !== 'voice') r.effects.push({ type: 'voiceEnd' });
@@ -441,7 +467,7 @@ function startRound(r: Run) {
   const seats = playingMembers(s).map((m) => m.seat!).sort((a, b) => a - b);
   const undercoverSeat = seats[rng.int(seats.length)];
   const codeMap = buildCodeMap(rng);
-  const drawn = drawDeck(s.usedDecks, rng);
+  const drawn = drawDeck(s.usedDecks, rng, deckPool(s.settings.deckSource ?? 'builtin', s.customDecks));
   s.usedDecks = drawn.used;
   const cells = shuffle(drawn.deck.words, rng);
   s.roundCounter += 1;

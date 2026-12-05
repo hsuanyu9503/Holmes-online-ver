@@ -16,8 +16,10 @@ const CLIENT_COMMANDS = new Set<Command['type']>([
   'leave', 'setReady', 'startRound', 'forceStart', 'updateSettings', 'removePlayer', 'transferHost', 'confirmIdentity',
   'rollDice', 'submitTextClue', 'startSpeaking', 'completeSpoken', 'skipClue', 'setNoMic', 'sendChat', 'sendQuickSignal',
   'controlDiscussion', 'startVote', 'castVote', 'finishVote', 'submitGuess', 'skipGuess', 'nextRound', 'closeRoom',
-  'approveSeatReclaim',
+  'approveSeatReclaim', 'rotateScreenKey',
 ]);
+/** 公共螢幕連線的固定代號（不是成員，project() 只給公開資料） */
+export const SCREEN_ID = '__screen__';
 
 const MAX_MESSAGE_BYTES = 4096;
 const MAX_MSGS_PER_SECOND = 20;
@@ -37,7 +39,7 @@ export type ServerMessage =
   | { t: 'error'; error: string }
   | { t: 'closed' };
 
-interface Attachment { playerId: string }
+interface Attachment { playerId: string; screen?: boolean; key?: string }
 
 export class GameRoom {
   private ctx: DurableObjectState;
@@ -101,8 +103,23 @@ export class GameRoom {
       return json({ result }, result.ok ? 200 : 400);
     }
 
+    if (url.pathname === '/decks' && req.method === 'POST') {
+      if (!this.state || this.state.phase === 'closed') return json({ error: 'NO_ROOM' }, 404);
+      const b = await req.json() as { playerId: string; decks: unknown[]; owner: string; deckSource?: Settings['deckSource'] };
+      if (this.state.hostId !== b.playerId) return json({ result: { ok: false, error: 'NOT_HOST' } }, 403);
+      let result = await this.apply('system', { type: 'setCustomDecks', decks: b.decks as any, owner: b.owner });
+      if (result.ok && b.deckSource) result = await this.apply(b.playerId, { type: 'updateSettings', settings: { deckSource: b.deckSource } });
+      return json({ result }, result.ok ? 200 : 400);
+    }
+
     if (url.pathname === '/ws') {
       if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'EXPECTED_WEBSOCKET' }, 426);
+      const screenKey = req.headers.get('X-Screen-Key');
+      if (screenKey) {
+        const s = this.state;
+        if (!s || s.phase === 'closed' || !s.screenKey || s.screenKey !== screenKey || s.settings.mode !== 'onsite') return json({ error: 'UNAUTHORIZED' }, 401);
+        return new Response(null, { status: 101, webSocket: await this.acceptScreen(screenKey) });
+      }
       const playerId = req.headers.get('X-Player-Id');
       if (!playerId) return json({ error: 'UNAUTHORIZED' }, 401);
       if (!this.state || this.state.phase === 'closed') return json({ error: 'NO_ROOM' }, 404);
@@ -130,11 +147,22 @@ export class GameRoom {
     return client;
   }
 
+  /** 公共螢幕：只看公開資料，不能送指令。 */
+  async acceptScreen(key: string): Promise<WebSocket> {
+    await this.load();
+    const pair = new WebSocketPair();
+    const server = pair[1];
+    this.ctx.acceptWebSocket(server, [SCREEN_ID]);
+    server.serializeAttachment({ playerId: SCREEN_ID, screen: true, key } satisfies Attachment);
+    this.sendTo(server, SCREEN_ID);
+    return pair[0];
+  }
+
   // ───────── WebSocket 事件 ─────────
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
     await this.load();
-    const { playerId } = ws.deserializeAttachment() as Attachment;
+    const { playerId, screen } = ws.deserializeAttachment() as Attachment;
     const text = typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
     if (text.length > MAX_MESSAGE_BYTES) return this.send(ws, { t: 'error', error: 'TOO_LARGE' });
     if (!this.allowRate(ws)) return this.send(ws, { t: 'error', error: 'RATE' });
@@ -143,6 +171,7 @@ export class GameRoom {
     try { msg = JSON.parse(text); } catch { return this.send(ws, { t: 'error', error: 'BAD_JSON' }); }
 
     if (msg.t === 'ping') return this.send(ws, { t: 'pong', serverNow: this.now() });
+    if (screen) return this.send(ws, { t: 'error', error: 'READ_ONLY' });
     if (msg.t === 'voice') return this.onVoice(ws, playerId, msg);
     if (msg.t !== 'cmd' || !msg.cmd || typeof msg.cmd.type !== 'string' || !CLIENT_COMMANDS.has(msg.cmd.type)) {
       return this.send(ws, { t: 'error', error: 'BAD_COMMAND' });
@@ -271,7 +300,14 @@ export class GameRoom {
   private broadcast() {
     for (const ws of this.ctx.getWebSockets()) {
       const att = ws.deserializeAttachment() as Attachment | null;
-      if (att) this.sendTo(ws, att.playerId);
+      if (!att) continue;
+      // 主控重新產生連結後，舊的公共螢幕立即斷線
+      if (att.screen && att.key !== this.state?.screenKey) {
+        this.send(ws, { t: 'error', error: 'SCREEN_REVOKED' });
+        try { ws.close(4001, 'screen revoked'); } catch { /* 已關閉 */ }
+        continue;
+      }
+      this.sendTo(ws, att.playerId);
     }
   }
 

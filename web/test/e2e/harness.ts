@@ -9,6 +9,7 @@ import { GameRoom } from '../../../worker/src/game-room.ts';
 import { verifyToken } from '../../../worker/src/auth.ts';
 import { FakeState } from '../../../worker/test/fakes.ts';
 import { VoiceMeter } from '../../../worker/src/voice/controller.ts';
+import { AccountStore } from '../../../worker/src/account/account.ts';
 
 export const SECRET = 'e2e-secret-0123456789-abcdefghijklmnopqrstuvwxyz';
 const WEB = new URL('../../', import.meta.url).pathname;
@@ -49,7 +50,10 @@ export class Backend {
   onLiveKit: ((method: string, body: any) => Promise<void>) | null = null;
   private origFetch = globalThis.fetch;
 
-  constructor(opts: { voice?: boolean } = {}) {
+  /** 假 Google：回傳的使用者 */
+  googleUser = { sub: 'g-e2e-1', name: '小明' };
+
+  constructor(opts: { voice?: boolean; accounts?: boolean } = {}) {
     const rooms = this.rooms;
     const self = this;
     const voiceEnv = opts.voice ? (() => {
@@ -69,8 +73,28 @@ export class Backend {
         VOICE_METER: { idFromName: () => ({}), get: () => ({ fetch: (i: string, n?: RequestInit) => meter.fetch(new Request(i, n)) }) },
       };
     })() : {};
+    const accountEnv = opts.accounts ? (() => {
+      const stores = new Map<string, AccountStore>();
+      const prev = globalThis.fetch;
+      // 攔截 Worker 對 Google token 端點的呼叫，回傳假的 id_token
+      globalThis.fetch = (async (input: any, init?: RequestInit) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url !== 'https://oauth2.googleapis.com/token') return prev(input, init);
+        const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+        const p = { iss: 'https://accounts.google.com', aud: 'e2e-client', exp: Math.floor(Date.now() / 1000) + 600, ...self.googleUser };
+        return Response.json({ id_token: `${b64({ alg: 'RS256' })}.${b64(p)}.sig` });
+      }) as typeof fetch;
+      return {
+        GOOGLE_CLIENT_ID: 'e2e-client', GOOGLE_CLIENT_SECRET: 'e2e-secret', GOOGLE_AUTH_ENDPOINT: 'http://localhost/__fake_google',
+        ACCOUNTS: { idFromName: (n: string) => ({ n }), get: (id: { n: string }) => ({ fetch: (i: string, init?: RequestInit) => {
+          if (!stores.has(id.n)) stores.set(id.n, new AccountStore(new FakeState() as any));
+          return stores.get(id.n)!.fetch(new Request(i, init));
+        } }) },
+      };
+    })() : {};
     this.env = {
       ...voiceEnv,
+      ...accountEnv,
       TOKEN_SECRET: SECRET,
       GAME_ROOM: {
         idFromName: (name: string) => ({ name, toString: () => name }),
@@ -86,14 +110,25 @@ export class Backend {
 
   async start(): Promise<string> {
     this.server = createServer(async (rq, rs) => {
-      const url = `http://localhost${rq.url}`;
+      const url = `http://localhost:${this.port}${rq.url}`;
       const path = new URL(url).pathname;
+      if (path === '/__fake_google') {
+        // 假 Google 登入頁：直接帶著 code 與 state 轉回 callback
+        const st = new URL(url).searchParams.get('state');
+        rs.writeHead(302, { location: `/api/auth/google/callback?code=fake&state=${st}` });
+        rs.end();
+        return;
+      }
       if (path.startsWith('/api/')) {
         const chunks: Buffer[] = [];
         for await (const c of rq) chunks.push(c as Buffer);
         const body = chunks.length ? Buffer.concat(chunks) : undefined;
-        const res = await worker.fetch(new Request(url, { method: rq.method, headers: rq.headers as any, body: rq.method === 'GET' ? undefined : body }), this.env);
-        rs.writeHead(res.status, { 'content-type': res.headers.get('content-type') ?? 'application/json' });
+        const res = await worker.fetch(new Request(url, { method: rq.method, headers: rq.headers as any, body: rq.method === 'GET' || rq.method === 'HEAD' ? undefined : body, redirect: 'manual' }), this.env);
+        const headers: Record<string, string | string[]> = { 'content-type': res.headers.get('content-type') ?? 'application/json' };
+        if (res.headers.get('location')) headers.location = res.headers.get('location')!;
+        const cookies = res.headers.getSetCookie();
+        if (cookies.length) headers['set-cookie'] = cookies;
+        rs.writeHead(res.status, headers);
         rs.end(Buffer.from(await res.arrayBuffer()));
         return;
       }
@@ -103,8 +138,9 @@ export class Backend {
       rs.writeHead(200, { 'content-type': type });
       rs.end(readFileSync(file));
     });
-    await new Promise<void>((r) => this.server.listen(0, '127.0.0.1', () => r()));
+    await new Promise<void>((r) => this.server.listen(0, () => r()));
     this.port = (this.server.address() as any).port;
+    if ((this.env as any).GOOGLE_AUTH_ENDPOINT) (this.env as any).GOOGLE_AUTH_ENDPOINT = `http://localhost:${this.port}/__fake_google`;
     // 模擬 Durable Object alarm：時間到就呼叫 GameRoom.alarm()
     this.pump = setInterval(() => {
       for (const room of this.rooms.values()) {
@@ -112,7 +148,7 @@ export class Backend {
         if (storage.alarm !== null && storage.alarm <= Date.now()) { storage.alarm = null; void room.alarm(); }
       }
     }, 100);
-    return `http://127.0.0.1:${this.port}`;
+    return `http://localhost:${this.port}`;
   }
 
   stop() { this.server?.close(); if (this.pump) clearInterval(this.pump); globalThis.fetch = this.origFetch; }
@@ -122,9 +158,12 @@ export class Backend {
     await context.routeWebSocket(/\/ws\//, async (route: any) => {
       const url = new URL(route.url());
       const code = url.pathname.split('/').pop()!.toUpperCase();
-      const pid = await verifyToken(url.searchParams.get('token'), SECRET);
       const room = this.rooms.get(code);
-      if (!pid || !room) { route.close({ code: 1008 }); return; }
+      const screenKey = url.searchParams.get('screen');
+      const pid = screenKey ? null : await verifyToken(url.searchParams.get('token'), SECRET);
+      const st = (room as any)?.state;
+      const screenOk = !!screenKey && st?.screenKey === screenKey && st?.settings.mode === 'onsite';
+      if (!room || (!pid && !screenOk)) { route.close({ code: 1008 }); return; }
       let att: unknown = null;
       const server = {
         readyState: 1,
@@ -136,7 +175,7 @@ export class Backend {
       (globalThis as any).WebSocketPair = class { 0 = {}; 1 = server; };
       route.onMessage((m: string) => { void room.webSocketMessage(server as any, m); });
       route.onClose(() => { server.readyState = 3; void room.webSocketClose(server as any); });
-      await room.acceptPlayer(pid);
+      if (screenOk) await room.acceptScreen(screenKey!); else await room.acceptPlayer(pid!);
     });
   }
 }

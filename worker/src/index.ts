@@ -11,11 +11,13 @@
 import { isRoomCode, newPlayerId, newRoomCode, signToken, verifyToken } from './auth.ts';
 import type { Settings } from '../../packages/game-core/src/index.ts';
 import type { VoiceEnv } from './voice/controller.ts';
+import { currentAccount, handleAccount, loadDecks, type AccountEnv } from './account/account.ts';
 
 export { GameRoom } from './game-room.ts';
 export { VoiceMeter } from './voice/controller.ts';
+export { AccountStore } from './account/account.ts';
 
-export interface Env extends VoiceEnv {
+export interface Env extends VoiceEnv, AccountEnv {
   GAME_ROOM: DurableObjectNamespace;
   TOKEN_SECRET: string;
   ASSETS?: Fetcher;
@@ -57,6 +59,33 @@ export default {
     const path = url.pathname;
     if (!env.TOKEN_SECRET || env.TOKEN_SECRET.length < 32) return json({ error: 'SERVER_MISCONFIGURED' }, 500);
 
+
+    // ── 帳號與自訂題組（v1.2） ──
+    if (path.startsWith('/api/auth/') || path === '/api/account' || path === '/api/decks' || path.startsWith('/api/decks/')) {
+      const res = await handleAccount(req, env, path);
+      if (res) return res;
+    }
+
+    // ── 主控把自己帳號的題組帶入房間（v1.2） ──
+    const deckLoad = path.match(/^\/api\/rooms\/([^/]+)\/decks$/);
+    if (deckLoad && req.method === 'POST') {
+      const code = deckLoad[1].toUpperCase();
+      if (!isRoomCode(code)) return json({ error: 'BAD_CODE' }, 400);
+      const playerId = await verifyToken(bearer(req), env.TOKEN_SECRET);
+      if (!playerId) return json({ error: 'UNAUTHORIZED' }, 401);
+      const b = await readJson<{ clear?: boolean; deckSource?: string }>(req);
+      let decks: { id: string; title: string; words: string[] }[] = [];
+      let owner = '';
+      if (!b?.clear) {
+        const a = await currentAccount(req, env);
+        if (!a) return json({ error: 'LOGIN_REQUIRED' }, 401);
+        decks = (await loadDecks(env, a)).map(({ id, title, words }) => ({ id, title, words }));
+        owner = a.name;
+        if (!decks.length) return json({ error: 'NO_CUSTOM_DECKS' }, 400);
+      }
+      const deckSource = ['builtin', 'mixed', 'custom'].includes(String(b?.deckSource)) ? b!.deckSource : undefined;
+      return roomStub(env, code).fetch('https://room/decks', { method: 'POST', body: JSON.stringify({ playerId, decks, owner, deckSource }) });
+    }
 
     // ── 身分 ──
     if (path === '/api/session' && req.method === 'POST') {
@@ -110,6 +139,12 @@ export default {
       const code = wsMatch[1].toUpperCase();
       if (!isRoomCode(code)) return json({ error: 'BAD_CODE' }, 400);
       if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'EXPECTED_WEBSOCKET' }, 426);
+      // 現場模式公共螢幕：以主控產生的金鑰連線，不需要玩家身分
+      const screenKey = url.searchParams.get('screen');
+      if (screenKey) {
+        if (!/^[a-z2-9]{24}$/.test(screenKey)) return json({ error: 'UNAUTHORIZED' }, 401);
+        return roomStub(env, code).fetch(new Request('https://room/ws', { headers: { Upgrade: 'websocket', 'X-Screen-Key': screenKey } }));
+      }
       const playerId = await verifyToken(url.searchParams.get('token'), env.TOKEN_SECRET);
       if (!playerId) return json({ error: 'UNAUTHORIZED' }, 401);
       const headers = new Headers({ Upgrade: 'websocket', 'X-Player-Id': playerId });

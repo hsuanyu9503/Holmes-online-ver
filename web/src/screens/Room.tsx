@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Command, Settings, View } from '../../../packages/game-core/src/index.ts';
-import { ApiError, joinRoom, rememberedName, requestReclaim, roomInfo, type RoomInfo } from '../net/api.ts';
+import { ApiError, joinRoom, loadRoomDecks, rememberedName, requestReclaim, roomInfo, type RoomInfo } from '../net/api.ts';
 import { RoomConnection } from '../net/room-connection.ts';
-import { HOST_MODE_NAME, MODE_NAME, discussionText, errorText } from '../net/messages.ts';
-import { Plaque, Sheet, useNow, useToast } from '../ui/common.tsx';
+import { DECK_SOURCE_NAME, HOST_MODE_NAME, MODE_NAME, discussionText, errorText } from '../net/messages.ts';
+import { Plaque, QrCode, Sheet, useNow, useToast } from '../ui/common.tsx';
 import { ShareSheet } from '../ui/ShareSheet.tsx';
-import { SettingsForm } from '../ui/SettingsForm.tsx';
+import { SettingsForm, useDeckAccess } from '../ui/SettingsForm.tsx';
 import { navigate } from '../router.ts';
 import { InGame } from '../game/InGame.tsx';
 import { RulesButton } from '../game/Rules.tsx';
@@ -149,6 +149,7 @@ function Lobby({ view, send, serverNow, toast }: { view: View; send: Send; serve
       <Plaque>等待區</Plaque>
       <div className="summary">
         <span>{MODE_NAME[s.mode]}</span><span>{HOST_MODE_NAME[s.hostMode]}</span><span>討論 {discussionText(s.discussionSeconds)}</span>
+        {s.deckSource && s.deckSource !== 'builtin' && <span>{DECK_SOURCE_NAME[s.deckSource]}</span>}
       </div>
 
 
@@ -198,10 +199,62 @@ function Lobby({ view, send, serverNow, toast }: { view: View; send: Send; serve
         </div>
       )}
 
-      <div className="o4"><ShareSheet code={view.code} onToast={toast} /></div>
+      {view.you.isHost && <div className="o4"><HostExtras view={view} send={send} toast={toast} /></div>}
+      <div className="o5"><ShareSheet code={view.code} onToast={toast} /></div>
       </div>
       </div>
     </div>
+  );
+}
+
+// ───────── 主控額外功能：自訂題組重新帶入、現場模式公共螢幕（v1.2） ─────────
+
+function HostExtras({ view, send, toast }: { view: View; send: Send; toast: (t: string, ok?: boolean) => void }) {
+  const [screen, setScreen] = useState(false);
+  const cd = view.customDecks;
+  const usingCustom = view.settings.deckSource && view.settings.deckSource !== 'builtin';
+  const onsite = view.settings.mode === 'onsite';
+  if (!usingCustom && !onsite) return null;
+  return (
+    <div className="panel">
+      {usingCustom && (
+        <>
+          <h3>自訂題組</h3>
+          <p className="hint">{cd ? `已帶入 ${cd.owner ?? ''} 的 ${cd.count} 組：${cd.titles.slice(0, 6).join('、')}${cd.count > 6 ? '…' : ''}` : '尚未帶入題組'}</p>
+          <button type="button" className="btn-line btn-block" onClick={async () => {
+            try { await loadRoomDecks(view.code); toast('已帶入最新題組', true); }
+            catch (e) { toast(errorText(e instanceof ApiError ? e.code : 'NETWORK')); }
+          }}>重新帶入最新題組</button>
+        </>
+      )}
+      {onsite && (
+        <>
+          <h3>公共螢幕</h3>
+          <p className="hint">用一台平板或電視當大家共看的大螢幕，顯示情報卡、輪到誰與倒數，看不到任何秘密。</p>
+          <button type="button" className="btn-line btn-block" onClick={() => { if (!view.screenKey) void send({ type: 'rotateScreenKey' }); setScreen(true); }}>📺 開啟公共螢幕</button>
+        </>
+      )}
+      {screen && <ScreenSheet view={view} send={send} onClose={() => setScreen(false)} toast={toast} />}
+    </div>
+  );
+}
+
+function ScreenSheet({ view, send, onClose, toast }: { view: View; send: Send; onClose: () => void; toast: (t: string, ok?: boolean) => void }) {
+  const url = view.screenKey ? `${location.origin}/r/${view.code}/screen?k=${view.screenKey}` : '';
+  return (
+    <Sheet onClose={onClose}>
+      <h3 style={{ margin: 0, color: 'var(--gold-hi)' }}>公共螢幕</h3>
+      <p className="hint">用平板或電視掃描 QR Code，或在大螢幕的瀏覽器開啟連結。建議橫放並全螢幕。</p>
+      {url ? <div className="qr-box"><QrCode text={url} /></div> : <div className="dots"><i /><i /><i /></div>}
+      {url && <input className="input" readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label="公共螢幕連結" />}
+      <div className="row">
+        <button type="button" className="btn-line" disabled={!url} onClick={async () => {
+          try { await navigator.clipboard.writeText(url); toast('已複製連結', true); } catch { toast('無法複製，請手動選取'); }
+        }}>複製連結</button>
+        <button type="button" className="btn-line" onClick={() => { if (confirm('重新產生後，舊的公共螢幕連結會立即失效。確定？')) void send({ type: 'rotateScreenKey' }, '已重新產生'); }}>重新產生</button>
+      </div>
+      <button type="button" className="btn-link" onClick={onClose}>關閉</button>
+    </Sheet>
   );
 }
 
@@ -307,12 +360,27 @@ function SettingsSheet({ view, send, onClose }: { view: View; send: Send; onClos
   const [settings, setSettings] = useState<Settings>(view.settings);
   const meSeat = view.members.find((m) => m.id === view.you.id)?.seat ?? null;
   const [hostPlays, setHostPlays] = useState(meSeat !== null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const decks = useDeckAccess();
+  const save = async () => {
+    setBusy(true); setError('');
+    try {
+      // 改用自訂題組：先把帳號裡的題組帶入房間
+      if (settings.deckSource && settings.deckSource !== 'builtin' && (settings.deckSource !== view.settings.deckSource || !view.customDecks)) {
+        await loadRoomDecks(view.code);
+      }
+      if (await send({ type: 'updateSettings', settings, hostPlays }, '設定已更新')) onClose();
+    } catch (e) {
+      setError(errorText(e instanceof ApiError ? e.code : 'NETWORK'));
+    } finally { setBusy(false); }
+  };
   return (
     <Sheet onClose={onClose}>
       <h3 style={{ margin: 0, color: 'var(--gold-hi)' }}>修改設定</h3>
-      <SettingsForm value={settings} onChange={setSettings} hostPlays={hostPlays} onHostPlays={setHostPlays} />
-      <button type="button" className="btn-gold btn-block"
-        onClick={async () => { if (await send({ type: 'updateSettings', settings, hostPlays }, '設定已更新')) onClose(); }}>儲存</button>
+      <SettingsForm value={settings} onChange={setSettings} hostPlays={hostPlays} onHostPlays={setHostPlays} decks={decks} />
+      {error && <p className="error" role="alert">{error}</p>}
+      <button type="button" className="btn-gold btn-block" disabled={busy} onClick={save}>儲存</button>
       <button type="button" className="btn-link" onClick={onClose}>取消</button>
     </Sheet>
   );

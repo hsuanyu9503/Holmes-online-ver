@@ -35,12 +35,18 @@ const ERRORS: Record<string, string> = {
   NAME_TAKEN: '這個暱稱已有人使用',
   NOT_PLAYING: '你目前不在本輪遊戲中',
   CODE_EXHAUSTED: '暫時無法建立房間，請再試一次',
+  LOGIN_REQUIRED: '請先到「我的題組」用 Google 登入',
+  LOGIN_NOT_CONFIGURED: '伺服器尚未設定 Google 登入',
+  NO_CUSTOM_DECKS: '你還沒有自訂題組，請先到「我的題組」建立',
+  INVALID_DECK: '題組內容不符合規定',
+  DECK_LIMIT: '題組已達上限（50 組）',
 };
 
 export const errorText = (code: string) => ERRORS[code] ?? `發生錯誤（${code}）`;
 
 export const MODE_NAME = { text: '文字模式', voice: '語音模式', onsite: '現場模式' } as const;
 export const HOST_MODE_NAME = { auto: '自動主持', manual: '手動主持' } as const;
+export const DECK_SOURCE_NAME = { builtin: '內建題庫', mixed: '內建＋自訂', custom: '只用自訂' } as const;
 
 export const PHASE_NAME: Record<string, string> = {
   lobby: '等待區', identity: '身份認證', dossier: '擲骰', clue: '輪流線索', discussion: '自由討論',

@@ -71,6 +71,9 @@ export interface View {
   members: MemberView[];
   you: YouView;
   pendingReclaims?: number[];
+  /** 只給主控：公共螢幕金鑰（現場模式）與已帶入的自訂題組摘要 */
+  screenKey?: string;
+  customDecks?: { count: number; owner: string | null; titles: string[] };
   round?: RoundView;
 }
 
@@ -111,6 +114,8 @@ export function project(s: State, viewerId: string, now: number): View {
   const host = s.members[s.hostId];
   const canApprove = isHost || (!!me && me.online && (!host || !host.online));
   if (canApprove && Object.keys(s.reclaims).length) view.pendingReclaims = Object.keys(s.reclaims).map(Number);
+  if (isHost && s.settings.mode === 'onsite' && s.screenKey) view.screenKey = s.screenKey;
+  if (isHost && s.customDecks?.length) view.customDecks = { count: s.customDecks.length, owner: s.customDecksOwner ?? null, titles: s.customDecks.map((d) => d.title) };
 
   if (!rd || s.phase === 'lobby' || s.phase === 'closed') return view;
 

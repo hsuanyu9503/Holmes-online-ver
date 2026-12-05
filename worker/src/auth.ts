@@ -59,3 +59,41 @@ export function newRoomCode(): string {
 export function isRoomCode(s: string): boolean {
   return /^[A-HJ-NP-Z2-9]{6}$/.test(s);
 }
+
+// ───────── 一般簽章資料（帳號 Cookie、OAuth 暫存） ─────────
+
+/** 簽章任意 JSON（含 exp 毫秒）。格式同玩家 token。 */
+export async function signPayload(payload: Record<string, unknown>, secret: string): Promise<string> {
+  const body = b64url(enc.encode(JSON.stringify(payload)));
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(secret), enc.encode(body)));
+  return `${body}.${b64url(sig)}`;
+}
+
+/** 驗證簽章與 exp；成功回傳內容。purpose 用來區分不同用途的資料，避免互相冒用。 */
+export async function verifyPayload<T extends Record<string, unknown>>(token: string | null | undefined, secret: string, purpose: string, now = Date.now()): Promise<T | null> {
+  if (!token || token.length > 2048) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  try {
+    if (!(await crypto.subtle.verify('HMAC', await hmacKey(secret), fromB64url(parts[1]), enc.encode(parts[0])))) return null;
+    const p = JSON.parse(new TextDecoder().decode(fromB64url(parts[0])));
+    if (p.use !== purpose || typeof p.exp !== 'number' || p.exp < now) return null;
+    return p as T;
+  } catch {
+    return null;
+  }
+}
+
+export function randomToken(bytes = 32): string {
+  const b = new Uint8Array(bytes);
+  crypto.getRandomValues(b);
+  return b64url(b);
+}
+
+export async function sha256b64url(s: string): Promise<string> {
+  return b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s))));
+}
+
+export function decodeJwtPayload(jwt: string): Record<string, unknown> | null {
+  try { return JSON.parse(new TextDecoder().decode(fromB64url(jwt.split('.')[1]))); } catch { return null; }
+}

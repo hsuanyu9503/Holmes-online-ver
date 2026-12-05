@@ -14,7 +14,7 @@ const CHAT_MAX = 100;
 const len = (s: string) => [...s].length;
 const inRound = (v: View) => v.you.role !== undefined;
 /** 決選候選人：第一輪最高票的並列者 */
-const tiedOf = (t: Record<number, number>) => { const max = Math.max(0, ...Object.values(t)); return Object.keys(t).map(Number).filter((s) => t[s] === max).sort((a, b) => a - b); };
+export const tiedOf = (t: Record<number, number>) => { const max = Math.max(0, ...Object.values(t)); return Object.keys(t).map(Number).filter((s) => t[s] === max).sort((a, b) => a - b); };
 
 export function Endgame({ view, send, now }: P) {
   switch (view.phase) {
@@ -226,7 +226,7 @@ function Vote({ view, send, now }: P) {
 
 // ───────── 投票結果 ─────────
 
-function outcomeText(view: View) {
+export function outcomeText(view: View) {
   const r = view.round!.result!;
   if (r.type === 'identified') return `指認 ${seatName(view.members, r.identifiedSeat!)}`;
   if (r.type === 'tie') return '決選仍然平手';
@@ -350,7 +350,7 @@ function Guess({ view, send, now }: P) {
 
 // ───────── 結算 ─────────
 
-const ENDING = {
+export const ENDING = {
   agents: { img: '/img/end-agents.webp', title: '情報員勝利', cls: 'good' },
   undercover: { img: '/img/end-spy.webp', title: '臥底勝利', cls: 'bad' },
   undercover_reverse: { img: '/img/end-spy-reverse.webp', title: '臥底反殺', cls: 'bad' },

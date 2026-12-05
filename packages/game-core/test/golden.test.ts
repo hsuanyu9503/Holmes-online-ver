@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ALL_CODES, DECKS, buildCodeMap, codeForDice, codeToIndex, diceOffset, drawDeck, nextDeadline, project, scriptedRng, seededRng,
+  ALL_CODES, DECKS, buildCodeMap, codeForDice, codeToIndex, diceOffset, drawDeck, nextDeadline, project, validateDeck, scriptedRng, seededRng,
   shuffle, type View,
 } from '../src/index.ts';
 import { Game, T0 } from './helpers.ts';
@@ -515,4 +515,63 @@ test('G53 回座申請：遊戲中主控看得到；主控離線時在線玩家�
   assert.equal(g.s.members.newbie.seat, seat3);
   assert.equal(g.s.members.p3, undefined);
   assert.equal(g.view('newbie').you.role !== undefined, true, '回座後拿回本輪角色');
+});
+
+// ───────── v1.2：自訂題組與公共螢幕 ─────────
+
+const myDeck = (id: string, title = '我的題組') => ({ id, title, words: Array.from({ length: 16 }, (_, i) => `詞${id}${i}`) });
+
+test('G54 自訂題組：驗證規則（字數、數量、重複、控制字元）', () => {
+  assert.equal(validateDeck(myDeck('a')).ok, true);
+  assert.equal(validateDeck({ title: '', words: myDeck('a').words }).ok, false);
+  assert.equal(validateDeck({ title: '一二三四五六七八九', words: myDeck('a').words }).ok, false, '名稱超過 8 字');
+  assert.equal(validateDeck({ title: 'x', words: myDeck('a').words.slice(0, 15) }).ok, false, '不足 16 個');
+  assert.equal(validateDeck({ title: 'x', words: [...myDeck('a').words.slice(0, 15), '一二三四五六七'] }).ok, false, '詞超過 6 字');
+  assert.equal(validateDeck({ title: 'x', words: [...myDeck('a').words.slice(0, 15), '詞a0'] }).ok, false, '重複');
+  assert.equal(validateDeck({ title: 'x<b>', words: myDeck('a').words }).ok, false, '不允許的字元');
+  const v = validateDeck({ title: ' 夜市 ', words: myDeck('a').words.map((w) => ` ${w} `) });
+  assert.ok(v.ok && v.title === '夜市' && v.words[0] === '詞a0', '前後空白會去掉');
+});
+
+test('G55 題庫來源：沒有自訂題組不能選；帶入後只用自訂只抽自訂、混抽兩種都會出現；不投影給玩家', () => {
+  const g = new Game(); g.addPlayers(2);
+  assert.equal(g.send('h', { type: 'updateSettings', settings: { deckSource: 'custom' } }).ok, false);
+  assert.equal(g.send('h', { type: 'setCustomDecks', decks: [myDeck('a')], owner: 'x' }).ok, false, '玩家不能直接送 setCustomDecks');
+  g.ok('system', { type: 'setCustomDecks', decks: [myDeck('a'), myDeck('b', '第二組')], owner: '小明' });
+  g.ok('h', { type: 'updateSettings', settings: { deckSource: 'custom' } });
+  assert.deepEqual(g.view('h').customDecks, { count: 2, owner: '小明', titles: ['我的題組', '第二組'] });
+  assert.equal(g.view('p2').customDecks, undefined);
+  assert.equal(JSON.stringify(g.view('p2')).includes('詞a0'), false, '題組內容不傳給玩家');
+  g.start();
+  assert.ok(g.s.round!.deckId.startsWith('c:'), '只用自訂：抽到自訂題組');
+  assert.ok(g.s.round!.cells.every((w) => w.startsWith('詞')));
+  // 混抽：抽 12 次（一個循環 12 組）內建與自訂都會出現且不重複
+  const m = new Game({ seed: 7 }); m.addPlayers(2);
+  m.ok('system', { type: 'setCustomDecks', decks: [myDeck('a'), myDeck('b', '第二組')], owner: '小明' });
+  m.ok('h', { type: 'updateSettings', settings: { deckSource: 'mixed' } });
+  const ids: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    m.start();
+    ids.push(m.s.round!.deckId);
+    m.s = { ...m.s, phase: 'lobby', round: null };
+    for (const mm of Object.values(m.s.members)) mm.ready = false;
+  }
+  assert.equal(new Set(ids).size, 12, '一個循環內不重複');
+  assert.ok(ids.includes('c:a') && ids.includes('snacks'));
+  // 清空自訂題組 → 退回只用內建
+  m.ok('system', { type: 'setCustomDecks', decks: [], owner: '' });
+  assert.equal(m.s.settings.deckSource, 'builtin');
+});
+
+test('G56 公共螢幕金鑰：只有主控在現場模式可產生；只投影給主控；重新產生後換新', () => {
+  const g = new Game(); g.addPlayers(2);
+  assert.equal(g.send('h', { type: 'rotateScreenKey' }).ok, false, '文字模式不能開');
+  g.ok('h', { type: 'updateSettings', settings: { mode: 'onsite' } });
+  assert.equal(g.send('p2', { type: 'rotateScreenKey' }).ok, false);
+  g.ok('h', { type: 'rotateScreenKey' });
+  const k1 = g.view('h').screenKey!;
+  assert.match(k1, /^[a-z2-9]{24}$/);
+  assert.equal(g.view('p2').screenKey, undefined);
+  g.ok('h', { type: 'rotateScreenKey' });
+  assert.notEqual(g.view('h').screenKey, k1);
 });

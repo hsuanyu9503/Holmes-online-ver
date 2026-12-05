@@ -1,4 +1,4 @@
-import type { Rng } from './types.ts';
+import type { CustomDeck, DeckSource, Rng } from './types.ts';
 
 export interface Deck {
   id: string;
@@ -34,4 +34,38 @@ export function drawDeck(used: readonly string[], rng: Rng, decks: readonly Deck
   const deck = pool[rng.int(pool.length)];
   nextUsed.push(deck.id);
   return { deck, used: nextUsed };
+}
+
+// ───────── 自訂題組（規格 v1.2） ─────────
+
+export const DECK_RULES = { TITLE_MAX: 8, WORD_MAX: 6, WORDS: 16, PER_ACCOUNT: 50 } as const;
+const glyphs = (s: string) => [...s].length;
+// eslint-disable-next-line no-control-regex
+const BAD = /[\u0000-\u001f\u007f<>]/;
+
+/** 驗證並整理一組自訂題組；不合法時回傳錯誤說明（中文）。 */
+export function validateDeck(input: { title?: unknown; words?: unknown }): { ok: true; title: string; words: string[] } | { ok: false; error: string } {
+  if (typeof input.title !== 'string' || !Array.isArray(input.words)) return { ok: false, error: '格式錯誤' };
+  const title = input.title.trim();
+  if (glyphs(title) < 1 || glyphs(title) > DECK_RULES.TITLE_MAX) return { ok: false, error: `題組名稱要 1–${DECK_RULES.TITLE_MAX} 字` };
+  if (BAD.test(title)) return { ok: false, error: '題組名稱含有不允許的字元' };
+  if (input.words.length !== DECK_RULES.WORDS) return { ok: false, error: `需要剛好 ${DECK_RULES.WORDS} 個詞` };
+  const words: string[] = [];
+  for (const w of input.words) {
+    if (typeof w !== 'string') return { ok: false, error: '格式錯誤' };
+    const t = w.trim();
+    if (glyphs(t) < 1 || glyphs(t) > DECK_RULES.WORD_MAX) return { ok: false, error: `每個詞要 1–${DECK_RULES.WORD_MAX} 字（「${t || '空白'}」）` };
+    if (BAD.test(t)) return { ok: false, error: `「${t}」含有不允許的字元` };
+    if (words.includes(t)) return { ok: false, error: `「${t}」重複了` };
+    words.push(t);
+  }
+  return { ok: true, title, words };
+}
+
+/** 依題庫來源組成抽題範圍；自訂題組的 id 加上 c: 前綴避免和內建衝突。 */
+export function deckPool(source: DeckSource, custom: readonly CustomDeck[] | undefined): Deck[] {
+  const mine = (custom ?? []).map((d) => ({ id: `c:${d.id}`, title: d.title, words: d.words }));
+  if (source === 'custom' && mine.length) return mine;
+  if (source === 'mixed' && mine.length) return [...DECKS, ...mine];
+  return DECKS;
 }

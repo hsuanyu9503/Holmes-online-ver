@@ -16,10 +16,13 @@ export function usePath(): string {
   return useSyncExternalStore((fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; }, () => location.pathname);
 }
 
-export type Route = { name: 'home' } | { name: 'room'; code: string };
+export type Route = { name: 'home' } | { name: 'room'; code: string } | { name: 'decks' } | { name: 'screen'; code: string };
 
 export function matchRoute(path: string): Route {
   const m = path.match(/^\/r\/([A-Za-z0-9]{6})\/?$/);
   if (m) return { name: 'room', code: m[1].toUpperCase() };
+  const sc = path.match(/^\/r\/([A-Za-z0-9]{6})\/screen\/?$/);
+  if (sc) return { name: 'screen', code: sc[1].toUpperCase() };
+  if (/^\/decks\/?$/.test(path)) return { name: 'decks' };
   return { name: 'home' };
 }
