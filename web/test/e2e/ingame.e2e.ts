@@ -115,7 +115,8 @@ try {
     }
     assert.ok(current, '應有一位玩家輪到');
     await current!.page.locator('.turn-glow').waitFor();
-    assert.ok((await current!.page.locator('.turn-banner').count()) === 1, '輪到你橫幅');
+    // 橫幅只顯示 2.8 秒：第一位在前面的按住檢查期間就已輪到，可能已收起；之後每位都要即時出現
+    if (turn > 0) await current!.page.locator('.turn-banner').waitFor({ timeout: 2000 });
     const others = players.filter((p) => p !== current);
     assert.equal(await others[0].page.locator('.turn-glow').count(), 0, '沒輪到的人不顯示光暈');
     if (turn === 0) { await shot(current!.page, '07-clue-my-turn'); await shot(others[0].page, '08-clue-waiting'); }
