@@ -324,8 +324,8 @@ function Guess({ view, send, now }: P) {
 // ───────── 結算 ─────────
 
 const ENDING = {
-  agents: { img: '/img/end-agents.webp', title: '情報員勝', cls: 'good' },
-  undercover: { img: '/img/end-spy.webp', title: '臥底勝', cls: 'bad' },
+  agents: { img: '/img/end-agents.webp', title: '情報員勝利', cls: 'good' },
+  undercover: { img: '/img/end-spy.webp', title: '臥底勝利', cls: 'bad' },
   undercover_reverse: { img: '/img/end-spy-reverse.webp', title: '臥底反殺', cls: 'bad' },
 } as const;
 

@@ -45,9 +45,9 @@ export function RulesContent() {
       <table className="rules-table">
         <thead><tr><th>結果</th><th>勝方</th></tr></thead>
         <tbody>
-          <tr><td>指認到臥底，而且臥底猜錯</td><td><b>情報員勝</b></td></tr>
-          <tr><td>指認錯人</td><td><b>臥底勝</b></td></tr>
-          <tr><td>重新投票後仍然平手</td><td><b>臥底勝</b></td></tr>
+          <tr><td>指認到臥底，而且臥底猜錯</td><td><b>情報員勝利</b></td></tr>
+          <tr><td>指認錯人</td><td><b>臥底勝利</b></td></tr>
+          <tr><td>重新投票後仍然平手</td><td><b>臥底勝利</b></td></tr>
           <tr><td>指認到臥底，但臥底猜中</td><td><b>臥底反殺</b></td></tr>
         </tbody>
       </table>
