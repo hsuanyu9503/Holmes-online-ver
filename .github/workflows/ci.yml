@@ -53,7 +53,7 @@ jobs:
           if-no-files-found: ignore
 
   deploy:
-    name: 部署（${{ github.event.inputs.target || 'production' }}）
+    name: 部署
     needs: test
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest

@@ -8,7 +8,8 @@ if (!sha) {
   try { sha = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim(); } catch { sha = 'unknown'; }
 }
 const short = sha.slice(0, 7);
-const time = new Date().toISOString();
+// wrangler 的 --var 以第一個冒號分隔名稱與值，時間避免冒號
+const time = new Date().toISOString().replace(/:/g, '').replace(/\.\d+Z$/, 'Z');
 const cmd = ['wrangler', 'deploy', ...args, '--var', `BUILD_SHA:${short}`, '--var', `BUILD_TIME:${time}`];
 console.log(`部署版本 ${short}${args.includes('--env') ? `（${args[args.indexOf('--env') + 1]}）` : '（正式）'}`);
 const r = spawnSync('npx', cmd, { stdio: 'inherit', shell: process.platform === 'win32' });
