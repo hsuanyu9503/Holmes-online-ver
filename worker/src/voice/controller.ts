@@ -139,8 +139,8 @@ export class VoiceController {
       if (!revoke.length && !grant.length) return;
       v.speakers = vs.speakers;
       await this.save(v);
-      // 先收回再開放
-      for (const s of revoke) if (`seat-${s}` in v.joined) await this.setRole(vs.room, `seat-${s}`, 'listen');
+      // 先收回再開放。收回一律送出（不看是否記錄為已加入）：安全優先，對方不在房間時 LiveKit 回 404，忽略即可
+      for (const s of revoke) await this.setRole(vs.room, `seat-${s}`, 'listen');
       for (const s of grant) if (`seat-${s}` in v.joined) await this.setRole(vs.room, `seat-${s}`, 'speak');
     });
   }

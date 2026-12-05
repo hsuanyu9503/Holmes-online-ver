@@ -51,6 +51,7 @@ export function Room({ code }: { code: string }) {
       {view.phase === 'lobby'
         ? <Lobby view={view} send={send} serverNow={conn.serverNow.bind(conn)} toast={toast.show} />
         : <InGame view={view} send={send} serverNow={conn.serverNow.bind(conn)} conn={conn} signals={snap.signals} />}
+      <ReclaimRequests view={view} send={send} />
       {view.you.isHost && <HostToolbar view={view} send={send} />}
       {toast.node}
     </>
@@ -105,7 +106,7 @@ function JoinPanel({ code, view, mode }: { code: string; view: View; mode?: Sett
           <span>{view.phase === 'lobby' ? '等待開始' : '遊戲進行中（加入後下一輪開始玩）'}</span>
         </div>
         {reclaimSent ? (
-          <div className="banner">已送出回座申請，等待主控核准…</div>
+          <div className="banner">已送出回座申請，等待主控核准（主控不在線時，其他玩家也可以核准）…</div>
         ) : (
           <>
             <label className="field"><span>你的暱稱（1–24 字）</span>
@@ -150,12 +151,6 @@ function Lobby({ view, send, serverNow, toast }: { view: View; send: Send; serve
         <span>{MODE_NAME[s.mode]}</span><span>{HOST_MODE_NAME[s.hostMode]}</span><span>討論 {discussionText(s.discussionSeconds)}</span>
       </div>
 
-      {view.pendingReclaims?.map((seat) => (
-        <div key={seat} className="banner row" style={{ alignItems: 'center' }}>
-          <span>有人申請回到 {seat} 號座位（{seats[seat - 1]?.name}）</span>
-          <button type="button" className="btn-line" style={{ flex: '0 0 auto' }} onClick={() => send({ type: 'approveSeatReclaim', seat }, '已核准回座')}>核准</button>
-        </div>
-      ))}
 
       <div className="panel">
         <h3>座位（{playing.length} / 8）</h3>
@@ -201,6 +196,29 @@ function Lobby({ view, send, serverNow, toast }: { view: View; send: Send; serve
       )}
 
       <ShareSheet code={view.code} onToast={toast} />
+    </div>
+  );
+}
+
+// ───────── 回座申請（所有畫面都顯示，給主控；主控離線時給在線玩家） ─────────
+
+function ReclaimRequests({ view, send }: { view: View; send: Send }) {
+  const seats = view.pendingReclaims ?? [];
+  if (!seats.length) return null;
+  return (
+    <div className="reclaim-pop" role="alert">
+      {seats.map((seat) => {
+        const name = view.members.find((m) => m.seat === seat)?.name ?? '';
+        return (
+          <div key={seat} className="reclaim-item">
+            <div>
+              <b>有人申請回到 {seat} 號座位（{name}）</b>
+              <small>{view.you.isHost ? '確認是本人換了裝置再核准。' : '主控不在線，由你代為核准。確認是本人再按。'}</small>
+            </div>
+            <button type="button" className="btn-gold" onClick={() => send({ type: 'approveSeatReclaim', seat }, '已核准回座')}>核准</button>
+          </div>
+        );
+      })}
     </div>
   );
 }

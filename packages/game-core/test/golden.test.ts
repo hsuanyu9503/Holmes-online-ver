@@ -499,3 +499,20 @@ test('G52 手動主持在 vote_pending 主控離線 60 秒 → 新主控可以 s
   g.ok('p2', { type: 'startVote' });
   assert.equal(g.s.phase, 'vote_1');
 });
+
+test('G53 回座申請：遊戲中主控看得到；主控離線時在線玩家看得到並可核准；離線者看不到', () => {
+  const g = new Game(); g.addPlayers(3);
+  g.toClue();
+  const seat3 = g.s.members.p3.seat!;
+  g.ok('newbie', { type: 'requestSeatReclaim', name: '玩家3' });
+  assert.deepEqual(g.view('h').pendingReclaims, [seat3]);
+  assert.equal(g.view('p2').pendingReclaims, undefined, '主控在線時其他人看不到');
+  g.ok('system', { type: 'presence', playerId: 'h', online: false });
+  g.ok('system', { type: 'presence', playerId: 'p4', online: false });
+  assert.deepEqual(g.view('p2').pendingReclaims, [seat3], '主控離線 → 在線玩家看得到');
+  assert.equal(g.view('p4').pendingReclaims, undefined, '離線者看不到');
+  g.ok('p2', { type: 'approveSeatReclaim', seat: seat3 });
+  assert.equal(g.s.members.newbie.seat, seat3);
+  assert.equal(g.s.members.p3, undefined);
+  assert.equal(g.view('newbie').you.role !== undefined, true, '回座後拿回本輪角色');
+});

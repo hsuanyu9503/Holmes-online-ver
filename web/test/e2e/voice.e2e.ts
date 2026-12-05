@@ -148,12 +148,29 @@ try {
   for (const p of players) await p.page.getByText('你現在可以說話').waitFor();
   assert.equal(await mic(players[2]), false, '恢復後不自動開麥');
 
+  // ── 拒絕麥克風權限：自動改為只聽 ──
+  await players[2].page.evaluate(() => { (window as any).__lkDenyMic = true; });
+  await players[2].page.getByRole('button', { name: '🔇 麥克風關' }).click();
+  await players[2].page.getByText(/沒有麥克風權限，已改為「只聽」/).waitFor();
+  await host.page.locator('.voice-seats li small', { hasText: '只聽' }).waitFor();
+  assert.equal(await players[2].page.getByLabel(/我沒有麥克風/).isChecked(), true);
+  await shot(players[2].page, '05b-mic-denied');
+  await players[2].page.evaluate(() => { (window as any).__lkDenyMic = false; });
+  await players[2].page.getByLabel(/我沒有麥克風/).click();
+  await host.page.locator('.voice-seats li small', { hasText: '只聽' }).waitFor({ state: 'detached' });
+
   // ── 無麥克風：勾選後顯示「只聽」 ──
   await players[2].page.getByLabel(/我沒有麥克風/).click();
   await host.page.locator('.voice-seats li small', { hasText: '只聽' }).waitFor();
   assert.equal(await players[2].page.getByLabel(/我沒有麥克風/).isChecked(), true);
   await players[2].page.getByLabel(/我沒有麥克風/).click();
   await host.page.locator('.voice-seats li small', { hasText: '只聽' }).waitFor({ state: 'detached' });
+
+  // ── 同一身分另開分頁加入語音：舊分頁顯示提示，不回報離開 ──
+  await p2.page.evaluate(() => { const r = (window as any).__lk.room; (window as any).__lk.connected = false; r.emit('dc', 2); });
+  await p2.page.getByText('你在另一個分頁或裝置加入了語音，這裡已中斷。').waitFor();
+  await p2.page.getByRole('button', { name: '🎧 點擊加入語音' }).click();
+  await p2.page.getByText('語音中').waitFor();
 
   // ── 結束討論 → 投票：刪除語音房、所有人斷線、面板消失 ──
   await host.page.getByRole('button', { name: '結束討論' }).click();

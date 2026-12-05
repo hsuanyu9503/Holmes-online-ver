@@ -107,7 +107,10 @@ export function project(s: State, viewerId: string, now: number): View {
       })),
     you,
   };
-  if (isHost && Object.keys(s.reclaims).length) view.pendingReclaims = Object.keys(s.reclaims).map(Number);
+  // 回座申請：給主控；主控離線時給所有在線成員（任一人可核准，與 approveSeatReclaim 規則一致）
+  const host = s.members[s.hostId];
+  const canApprove = isHost || (!!me && me.online && (!host || !host.online));
+  if (canApprove && Object.keys(s.reclaims).length) view.pendingReclaims = Object.keys(s.reclaims).map(Number);
 
   if (!rd || s.phase === 'lobby' || s.phase === 'closed') return view;
 
