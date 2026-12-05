@@ -1,0 +1,9 @@
+{
+  "name": "606-intelligence-online",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "typecheck": "npm run typecheck -w @606/game-core",
+    "test": "npm test -w @606/game-core"
+  }
+}

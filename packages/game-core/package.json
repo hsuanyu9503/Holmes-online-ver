@@ -1,0 +1,12 @@
+{
+  "name": "@606/game-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "606 情報局：純 TypeScript 遊戲核心（狀態機與可見範圍投影）",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "tsx --test test/*.test.ts"
+  }
+}
