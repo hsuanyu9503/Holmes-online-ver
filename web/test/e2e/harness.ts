@@ -1,7 +1,7 @@
 // 端對端測試環境：本機 HTTP 伺服器 + 行程內的 Worker／GameRoom + Playwright 攔截 WebSocket。
 // 不需要 Cloudflare 帳號或 wrangler；前端以 esbuild 打包（與 Vite 使用相同原始碼）。
 import { createServer, type Server } from 'node:http';
-import { mkdirSync, readFileSync, writeFileSync, existsSync, copyFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, copyFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, extname } from 'node:path';
 import worker, { type Env } from '../../../worker/src/index.ts';
@@ -33,6 +33,8 @@ export async function buildWeb() {
   writeFileSync(join(OUT, 'index.html'), readFileSync(join(WEB, 'index.html'), 'utf8')
     .replace('<script type="module" src="/src/main.tsx"></script>', '<link rel="stylesheet" href="/app.css"><script type="module" src="/app.js"></script>'));
   if (existsSync(join(WEB, 'public/dev.html'))) copyFileSync(join(WEB, 'public/dev.html'), join(OUT, 'dev.html'));
+  mkdirSync(join(OUT, 'img'), { recursive: true });
+  for (const f of readdirSync(join(WEB, 'public/img'))) copyFileSync(join(WEB, 'public/img', f), join(OUT, 'img', f));
 }
 
 export class Backend {
@@ -40,6 +42,7 @@ export class Backend {
   env: Env;
   server!: Server;
   port = 0;
+  private pump: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     const rooms = this.rooms;
@@ -72,16 +75,23 @@ export class Backend {
       }
       let file = join(OUT, path === '/' ? 'index.html' : path);
       if (!existsSync(file) || !extname(file)) file = join(OUT, 'index.html'); // SPA
-      const type = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' }[extname(file)] ?? 'application/octet-stream';
+      const type = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp' }[extname(file)] ?? 'application/octet-stream';
       rs.writeHead(200, { 'content-type': type });
       rs.end(readFileSync(file));
     });
     await new Promise<void>((r) => this.server.listen(0, '127.0.0.1', () => r()));
     this.port = (this.server.address() as any).port;
+    // 模擬 Durable Object alarm：時間到就呼叫 GameRoom.alarm()
+    this.pump = setInterval(() => {
+      for (const room of this.rooms.values()) {
+        const storage = (room as any).ctx.storage;
+        if (storage.alarm !== null && storage.alarm <= Date.now()) { storage.alarm = null; void room.alarm(); }
+      }
+    }, 100);
     return `http://127.0.0.1:${this.port}`;
   }
 
-  stop() { this.server?.close(); }
+  stop() { this.server?.close(); if (this.pump) clearInterval(this.pump); }
 
   /** 把瀏覽器的 WebSocket 接到行程內的 GameRoom。 */
   async attachWebSockets(context: any) {

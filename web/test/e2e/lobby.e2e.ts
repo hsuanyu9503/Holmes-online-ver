@@ -89,12 +89,12 @@ try {
   // 修改設定後全員要重新準備嗎？準備狀態保留 → 直接開始
   await host.page.getByText('主控工具列').click(); // 收合
   await host.page.getByRole('button', { name: '開始任務' }).click();
-  await p3.page.getByText('第 1 輪進行中').waitFor();
-  await shot(p3.page, '09-ingame-placeholder');
+  await p3.page.getByText('第 1 輪', { exact: true }).waitFor();
+  await shot(p3.page, '09-ingame-identity');
 
   // ── 重新整理後回到同一房間 ──
   await p3.page.reload();
-  await p3.page.getByText('第 1 輪進行中').waitFor();
+  await p3.page.getByText('第 1 輪', { exact: true }).waitFor();
   console.log('reload ok');
 
   // ── 主控關房 ──

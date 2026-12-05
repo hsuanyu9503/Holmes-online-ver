@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ALL_CODES, DECKS, buildCodeMap, codeForDice, codeToIndex, diceOffset, drawDeck, project, scriptedRng, seededRng,
+  ALL_CODES, DECKS, buildCodeMap, codeForDice, codeToIndex, diceOffset, drawDeck, nextDeadline, project, scriptedRng, seededRng,
   shuffle, type View,
 } from '../src/index.ts';
 import { Game, T0 } from './helpers.ts';
@@ -126,6 +126,17 @@ test('G17 擲骰 2.9 秒時情報員看不到骰值與代號，3.0 秒時看得�
   const b = project(g.s, agent, rolled + 3_000);
   assert.deepEqual(b.round!.dice, g.s.round!.dice);
   assert.equal(b.you.secretCode, g.s.round!.secretCode);
+});
+test('G17b 擲骰 3 秒時伺服器計時器放行骰值（狀態版本前進，觸發推送），4 秒進入線索', () => {
+  const g = new Game(); g.addPlayers(3); g.start(); g.confirmAll();
+  const v0 = g.s.version;
+  assert.equal(nextDeadline(g.s), g.s.round!.diceRolledAt! + 3_000);
+  g.advance(3_000);
+  assert.equal(g.s.phase, 'dossier');
+  assert.equal(g.s.round!.diceShown, true);
+  assert.ok(g.s.version > v0);
+  g.advance(1_000);
+  assert.equal(g.s.phase, 'clue');
 });
 
 // ───────── 7.5 線索 ─────────

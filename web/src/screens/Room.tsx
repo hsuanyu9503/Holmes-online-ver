@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import type { Command, Settings, View } from '../../../packages/game-core/src/index.ts';
 import { ApiError, joinRoom, rememberedName, requestReclaim, roomInfo, type RoomInfo } from '../net/api.ts';
 import { RoomConnection } from '../net/room-connection.ts';
-import { HOST_MODE_NAME, MODE_NAME, PHASE_NAME, discussionText, errorText } from '../net/messages.ts';
+import { HOST_MODE_NAME, MODE_NAME, discussionText, errorText } from '../net/messages.ts';
 import { Plaque, Sheet, useNow, useToast } from '../ui/common.tsx';
 import { ShareSheet } from '../ui/ShareSheet.tsx';
 import { SettingsForm } from '../ui/SettingsForm.tsx';
 import { navigate } from '../router.ts';
+import { InGame } from '../game/InGame.tsx';
 
 const FORCE_START_AFTER = 30_000;
 
@@ -46,7 +47,7 @@ export function Room({ code }: { code: string }) {
       {connBadge}
       {view.phase === 'lobby'
         ? <Lobby view={view} send={send} serverNow={conn.serverNow.bind(conn)} toast={toast.show} />
-        : <InGame view={view} />}
+        : <InGame view={view} send={send} serverNow={conn.serverNow.bind(conn)} />}
       {view.you.isHost && <HostToolbar view={view} send={send} />}
       {toast.node}
     </>
@@ -201,28 +202,20 @@ function Lobby({ view, send, serverNow, toast }: { view: View; send: Send; serve
   );
 }
 
-// ───────── 遊戲中（P3-2 起逐步完成） ─────────
-
-function InGame({ view }: { view: View }) {
-  const me = view.members.find((m) => m.id === view.you.id);
-  return (
-    <div className="screen center">
-      <Plaque>{PHASE_NAME[view.phase] ?? view.phase}</Plaque>
-      <div className="panel" style={{ width: '100%' }}>
-        <p style={{ margin: 0 }}>第 {view.round?.number ?? '-'} 輪進行中</p>
-        {me?.status === 'waiting' && <p className="hint">你會在下一輪加入遊戲。</p>}
-        <p className="hint">遊戲畫面將於 P3-2、P3-3 完成。目前可用 <a href="/dev.html">連線測試頁</a> 繼續操作。</p>
-      </div>
-    </div>
-  );
-}
-
 // ───────── 主控工具列 ─────────
 
 function HostToolbar({ view, send }: { view: View; send: Send }) {
   const [sheet, setSheet] = useState<null | 'settings' | 'transfer' | 'remove'>(null);
   const others = view.members.filter((m) => m.id !== view.you.id);
   const inLobby = view.phase === 'lobby';
+  const rd = view.round;
+  const current = view.phase === 'clue' ? rd?.clue?.currentSeat ?? null : null;
+  const canRoll = view.phase === 'identity' && view.settings.hostMode === 'manual' && !!rd && rd.seats.every((s) => rd.identity?.confirmedSeats.includes(s));
+  const skip = () => {
+    if (current === null) return;
+    const who = view.members.find((m) => m.seat === current)?.name ?? '';
+    if (confirm(`確定略過 ${current} 號 ${who} 的線索？`)) void send({ type: 'skipClue' }, '已略過');
+  };
   const closeRoom = () => { if (confirm('確定要關閉房間？所有人都會回到首頁。')) void send({ type: 'closeRoom' }); };
 
   return (
@@ -231,6 +224,12 @@ function HostToolbar({ view, send }: { view: View; send: Send }) {
         <details>
           <summary>主控工具列</summary>
           <div className="acts">
+            {(canRoll || current !== null) && (
+              <div className="row">
+                {canRoll && <button type="button" className="btn-gold" onClick={() => send({ type: 'rollDice' })}>擲骰</button>}
+                {current !== null && <button type="button" className="btn-line" onClick={skip}>略過目前玩家（{current} 號）</button>}
+              </div>
+            )}
             <div className="row">
               {inLobby && <button type="button" className="btn-line" onClick={() => setSheet('settings')}>修改設定</button>}
               {inLobby && <button type="button" className="btn-line" disabled={others.length === 0} onClick={() => setSheet('remove')}>移除玩家</button>}
