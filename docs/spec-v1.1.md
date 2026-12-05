@@ -287,7 +287,7 @@ Durable Object：GameRoom（每個房間一個）
    ├─ game-core：reduce() 判定、project() 產生每人可見資料
    ├─ 互動模組：text ｜ voice ｜ onsite
    ├─ alarm：計時與自動推進
-   └─ VoiceProvider ──► RealtimeKit（首選）／LiveKit（備案），僅語音模式使用
+   └─ VoiceProvider ──► LiveKit Cloud（已定案），僅語音模式使用
 ```
 
 ### 6.2 安全原則
@@ -330,11 +330,13 @@ v0.3 將 v2.8 的 `chat`（遠距）與 `discussion`（近距）統一為 `discu
 |---|---|---|
 | Workers | 每天 100,000 次請求；CPU 每次 10 ms；靜態資源不計費 | 足夠 |
 | Durable Objects | 每天 100,000 次請求、13,000 GB-s | 約每天 50 局以上 |
-| RealtimeKit | 每月 10,000 分鐘純語音 | 約每月 80 局語音（文字、現場模式不消耗） |
+| LiveKit Cloud（Build） | 每月 5,000 分鐘 WebRTC，用完即停、不扣款 | 約每月 40 局語音（文字、現場模式不消耗） |
 
 語音分鐘數由 GameRoom 累計，接近上限時提示改用文字或現場模式。
 
 ### 6.6 語音技術驗證（P4 前）
+
+> **2026-12-05 決定**：語音採用 **LiveKit Cloud（免費 Build 方案，不綁卡）**。RealtimeKit 啟用時要求綁信用卡，不符合全免費原則；LiveKit 驗證 T1–T6 全數通過，見 `docs/decisions/voice-provider.md`。
 
 1. RealtimeKit 改 preset 能否在通話中即時生效。
 2. 換發言人延遲（目標 1 秒內）。
@@ -354,7 +356,7 @@ v0.3 將 v2.8 的 `chat`（遠距）與 `discussion`（近距）統一為 `discu
 | **P1 game-core** | 純 TypeScript 的 `reduce()`、`project()` | 黃金案例與洩漏矩陣全數通過 |
 | **P2 連線骨架** | 身分、建房／加入、WebSocket、重連、回座、主控移交、自動關房 | 3–8 人跨裝置；斷線恢復；不洩漏秘密 |
 | **P3 現場與文字模式** | 輪流線索、聊天、計時、投票、決選、猜題、結算、模式切換 | 兩種模式各一場完整多人對局；同時投票、雙擊、重送測試 |
-| **P4-spike 語音驗證** | 6.6 節四項（可與 P3 並行） | 決定 RealtimeKit 或 LiveKit |
+| **P4-spike 語音驗證** | 6.6 節四項（可與 P3 並行） | ✅ 已完成：採用 LiveKit |
 | **P4 語音模式** | 加入、發言權、快捷訊號、強制結束、額度保護 | 兩台以上實機：非當輪無法發言、換人撤權 |
 | **P5 美術整合** | 套用 tokens、RWD、動畫、輪到你特效、按住顯示、規則說明頁 | 手機、平板、電腦截圖比對 |
 | **P6 發行** | CI、部署、回退演練、用量監控 | 從零重建與回退演練通過 |
