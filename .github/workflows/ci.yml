@@ -1,0 +1,98 @@
+# 606 情報局：自動測試與部署
+# - PR：跑型別檢查、單元測試、前端建置、端對端測試
+# - 合併到 main：測試通過後自動部署正式網站
+# - 手動執行（Actions → CI → Run workflow）：可選擇部署到測試網站（staging）或正式網站
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 部署目標
+        type: choice
+        options: [staging, production]
+        default: staging
+
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event.inputs.target || 'auto' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: 測試
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 安裝套件
+        run: npm install --no-audit --no-fund
+      - name: 型別檢查
+        run: npm run typecheck
+      - name: 單元測試
+        run: npm test
+      - name: 前端建置
+        run: npm run build
+      - name: 安裝瀏覽器
+        run: npx playwright install --with-deps chromium
+      - name: 端對端測試
+        run: npm run e2e
+        env:
+          NODE_TOOLS: ${{ github.workspace }}/node_modules
+      - name: 保留失敗截圖
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: /tmp/606-shots-*
+          if-no-files-found: ignore
+
+  deploy:
+    name: 部署（${{ github.event.inputs.target || 'production' }}）
+    needs: test
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TARGET: ${{ github.event.inputs.target || 'production' }}
+      SITE_URL: ${{ (github.event.inputs.target || 'production') == 'staging' && vars.STAGING_URL || vars.PROD_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 檢查部署金鑰
+        id: keys
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::尚未設定 CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID，略過自動部署（見 docs/operations.md）"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: 安裝套件
+        if: steps.keys.outputs.ok == 'true'
+        run: npm install --no-audit --no-fund
+      - name: 建置並部署
+        if: steps.keys.outputs.ok == 'true'
+        run: |
+          if [ "$TARGET" = "staging" ]; then npm run deploy:staging; else npm run deploy; fi
+      - name: 上線檢查（版本號）
+        if: steps.keys.outputs.ok == 'true' && env.SITE_URL != ''
+        run: |
+          want=$(echo "$GITHUB_SHA" | cut -c1-7)
+          for i in 1 2 3 4 5 6; do
+            got=$(curl -fsS "$SITE_URL/api/version" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p') || true
+            echo "目前版本：$got（應為 $want）"
+            [ "$got" = "$want" ] && exit 0
+            sleep 10
+          done
+          echo "::error::網站版本不是剛部署的 $want，請檢查 Cloudflare"
+          exit 1

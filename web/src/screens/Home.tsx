@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Settings } from '../../../packages/game-core/src/index.ts';
 import { ApiError, createRoom, loadRoomDecks, normalizeCode, rememberedName } from '../net/api.ts';
 import { errorText } from '../net/messages.ts';
@@ -56,8 +56,17 @@ export function Home() {
           )}
         </div>
       </div>
+      <SiteFooter />
     </div>
   );
+}
+
+/** 頁尾：隱私權政策、服務條款、版本 */
+export function SiteFooter() {
+  const [version, setVersion] = useState('');
+  useEffect(() => { fetch('/api/version').then((r) => r.json()).then((v) => setVersion(v.version)).catch(() => undefined); }, []);
+  const link = (path: string, text: string) => <a href={path} onClick={(e) => { e.preventDefault(); navigate(path); }}>{text}</a>;
+  return <footer className="site-footer">{link('/privacy', '隱私權政策')}<span>·</span>{link('/terms', '服務條款')}{version && <><span>·</span><span>版本 {version}</span></>}</footer>;
 }
 
 /** 羅盤徽章（取自身分卡背的羅盤星，設計系統 Cover 的母題） */

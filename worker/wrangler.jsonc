@@ -26,5 +26,25 @@
     // v1.2：帳號與自訂題組
     { "tag": "v3", "new_sqlite_classes": ["AccountStore"] }
   ],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+
+  // 測試網站（npm run deploy:staging）：獨立的 Worker 與資料，演練回退與從零重建用，不影響正式網站。
+  // Durable Object 綁定與 migration 不會繼承，必須在這裡重寫一次；secret 也要另外設定（--env staging）。
+  "env": {
+    "staging": {
+      "name": "606-online-staging",
+      "durable_objects": {
+        "bindings": [
+          { "name": "GAME_ROOM", "class_name": "GameRoom" },
+          { "name": "VOICE_METER", "class_name": "VoiceMeter" },
+          { "name": "ACCOUNTS", "class_name": "AccountStore" }
+        ]
+      },
+      "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["GameRoom"] },
+        { "tag": "v2", "new_sqlite_classes": ["VoiceMeter"] },
+        { "tag": "v3", "new_sqlite_classes": ["AccountStore"] }
+      ]
+    }
+  }
 }
