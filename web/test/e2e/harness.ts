@@ -1,0 +1,112 @@
+// 端對端測試環境：本機 HTTP 伺服器 + 行程內的 Worker／GameRoom + Playwright 攔截 WebSocket。
+// 不需要 Cloudflare 帳號或 wrangler；前端以 esbuild 打包（與 Vite 使用相同原始碼）。
+import { createServer, type Server } from 'node:http';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, copyFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join, extname } from 'node:path';
+import worker, { type Env } from '../../../worker/src/index.ts';
+import { GameRoom } from '../../../worker/src/game-room.ts';
+import { verifyToken } from '../../../worker/src/auth.ts';
+import { FakeState } from '../../../worker/test/fakes.ts';
+
+export const SECRET = 'e2e-secret-0123456789-abcdefghijklmnopqrstuvwxyz';
+const WEB = new URL('../../', import.meta.url).pathname;
+const OUT = join(WEB, '.e2e-dist');
+const TOOLS = process.env.NODE_TOOLS ?? '/opt/npm-tools/node_modules';
+const req = createRequire(join(TOOLS, 'x.js'));
+
+/** 以 esbuild 打包前端到 .e2e-dist（React 取自本機工具目錄；字體以空檔代替）。 */
+export async function buildWeb() {
+  const esbuild = req('esbuild');
+  mkdirSync(OUT, { recursive: true });
+  const empty = join(OUT, 'empty.css');
+  writeFileSync(empty, '');
+  await esbuild.build({
+    entryPoints: [join(WEB, 'src/main.tsx')],
+    bundle: true, outdir: OUT, entryNames: 'app', format: 'esm', jsx: 'automatic', target: 'es2022',
+    alias: {
+      react: join(TOOLS, 'react'), 'react-dom': join(TOOLS, 'react-dom'), 'react/jsx-runtime': join(TOOLS, 'react/jsx-runtime.js'),
+      '@fontsource/iansui': empty,
+    },
+    loader: { '.css': 'css' }, logLevel: 'error',
+  });
+  writeFileSync(join(OUT, 'index.html'), readFileSync(join(WEB, 'index.html'), 'utf8')
+    .replace('<script type="module" src="/src/main.tsx"></script>', '<link rel="stylesheet" href="/app.css"><script type="module" src="/app.js"></script>'));
+  if (existsSync(join(WEB, 'public/dev.html'))) copyFileSync(join(WEB, 'public/dev.html'), join(OUT, 'dev.html'));
+}
+
+export class Backend {
+  rooms = new Map<string, GameRoom>();
+  env: Env;
+  server!: Server;
+  port = 0;
+
+  constructor() {
+    const rooms = this.rooms;
+    this.env = {
+      TOKEN_SECRET: SECRET,
+      GAME_ROOM: {
+        idFromName: (name: string) => ({ name, toString: () => name }),
+        get: (id: { name: string }) => ({
+          fetch: async (input: Request | string, init?: RequestInit) => {
+            if (!rooms.has(id.name)) rooms.set(id.name, new GameRoom(new FakeState() as any, {} as Env));
+            return rooms.get(id.name)!.fetch(input instanceof Request ? input : new Request(input, init));
+          },
+        }),
+      } as unknown as DurableObjectNamespace,
+    };
+  }
+
+  async start(): Promise<string> {
+    this.server = createServer(async (rq, rs) => {
+      const url = `http://localhost${rq.url}`;
+      const path = new URL(url).pathname;
+      if (path.startsWith('/api/')) {
+        const chunks: Buffer[] = [];
+        for await (const c of rq) chunks.push(c as Buffer);
+        const body = chunks.length ? Buffer.concat(chunks) : undefined;
+        const res = await worker.fetch(new Request(url, { method: rq.method, headers: rq.headers as any, body: rq.method === 'GET' ? undefined : body }), this.env);
+        rs.writeHead(res.status, { 'content-type': res.headers.get('content-type') ?? 'application/json' });
+        rs.end(Buffer.from(await res.arrayBuffer()));
+        return;
+      }
+      let file = join(OUT, path === '/' ? 'index.html' : path);
+      if (!existsSync(file) || !extname(file)) file = join(OUT, 'index.html'); // SPA
+      const type = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' }[extname(file)] ?? 'application/octet-stream';
+      rs.writeHead(200, { 'content-type': type });
+      rs.end(readFileSync(file));
+    });
+    await new Promise<void>((r) => this.server.listen(0, '127.0.0.1', () => r()));
+    this.port = (this.server.address() as any).port;
+    return `http://127.0.0.1:${this.port}`;
+  }
+
+  stop() { this.server?.close(); }
+
+  /** 把瀏覽器的 WebSocket 接到行程內的 GameRoom。 */
+  async attachWebSockets(context: any) {
+    await context.routeWebSocket(/\/ws\//, async (route: any) => {
+      const url = new URL(route.url());
+      const code = url.pathname.split('/').pop()!.toUpperCase();
+      const pid = await verifyToken(url.searchParams.get('token'), SECRET);
+      const room = this.rooms.get(code);
+      if (!pid || !room) { route.close({ code: 1008 }); return; }
+      let att: unknown = null;
+      const server = {
+        readyState: 1,
+        send: (d: string) => { if (server.readyState === 1) route.send(d); },
+        close: (c?: number) => { server.readyState = 3; route.close({ code: c ?? 1000 }); },
+        serializeAttachment: (v: unknown) => { att = structuredClone(v); },
+        deserializeAttachment: () => att,
+      };
+      (globalThis as any).WebSocketPair = class { 0 = {}; 1 = server; };
+      route.onMessage((m: string) => { void room.webSocketMessage(server as any, m); });
+      route.onClose(() => { server.readyState = 3; void room.webSocketClose(server as any); });
+      await room.acceptPlayer(pid);
+    });
+  }
+}
+
+export function loadPlaywright() {
+  return req('playwright');
+}

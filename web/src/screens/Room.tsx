@@ -1,0 +1,278 @@
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import type { Command, Settings, View } from '../../../packages/game-core/src/index.ts';
+import { ApiError, joinRoom, rememberedName, requestReclaim, roomInfo, type RoomInfo } from '../net/api.ts';
+import { RoomConnection } from '../net/room-connection.ts';
+import { HOST_MODE_NAME, MODE_NAME, PHASE_NAME, discussionText, errorText } from '../net/messages.ts';
+import { Plaque, Sheet, useNow, useToast } from '../ui/common.tsx';
+import { ShareSheet } from '../ui/ShareSheet.tsx';
+import { SettingsForm } from '../ui/SettingsForm.tsx';
+import { navigate } from '../router.ts';
+
+const FORCE_START_AFTER = 30_000;
+
+export function Room({ code }: { code: string }) {
+  const [info, setInfo] = useState<RoomInfo | 'missing' | null>(null);
+  const conn = useMemo(() => new RoomConnection(code), [code]);
+  const snap = useSyncExternalStore(conn.subscribe, conn.getSnapshot);
+  const toast = useToast();
+
+  useEffect(() => {
+    let alive = true;
+    roomInfo(code)
+      .then((i) => { if (alive) { setInfo(i); void conn.start(); } })
+      .catch(() => { if (alive) setInfo('missing'); });
+    return () => { alive = false; conn.stop(); };
+  }, [code, conn]);
+
+  const send = useCallback(async (cmd: Command, okText?: string) => {
+    const r = await conn.send(cmd);
+    if (!r.ok) toast.show(errorText(r.error));
+    else if (okText) toast.show(okText, true);
+    return r.ok;
+  }, [conn, toast]);
+
+  if (info === 'missing') return <Message title="找不到這個房間" text={`房號 ${code} 不存在，或房間已經關閉。`} />;
+  if (snap.status === 'room_closed') return <Message title="房間已關閉" text="主控已關閉房間，或房間閒置太久。" />;
+  const view = snap.view;
+  if (!view) return <div className="screen center"><Plaque>連線中</Plaque><div className="dots"><i /><i /><i /></div></div>;
+
+  const connBadge = <div className={`conn${snap.status === 'open' ? '' : ' off'}`}>{snap.status === 'open' ? '已連線' : '重新連線中…'}</div>;
+
+  if (view.you.status === 'outsider') {
+    return <>{connBadge}<JoinPanel code={code} view={view} mode={info?.mode} />{toast.node}</>;
+  }
+  return (
+    <>
+      {connBadge}
+      {view.phase === 'lobby'
+        ? <Lobby view={view} send={send} serverNow={conn.serverNow.bind(conn)} toast={toast.show} />
+        : <InGame view={view} />}
+      {view.you.isHost && <HostToolbar view={view} send={send} />}
+      {toast.node}
+    </>
+  );
+}
+
+function Message({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="screen center">
+      <Plaque>{title}</Plaque>
+      <p>{text}</p>
+      <button type="button" className="btn-gold" onClick={() => navigate('/')}>回到首頁</button>
+    </div>
+  );
+}
+
+// ───────── 加入 ─────────
+
+function JoinPanel({ code, view, mode }: { code: string; view: View; mode?: Settings['mode'] }) {
+  const [name, setName] = useState(rememberedName());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [nameTaken, setNameTaken] = useState(false);
+  const [reclaimSent, setReclaimSent] = useState(false);
+  const seatsTaken = view.members.filter((m) => m.seat !== null).length;
+  const valid = [...name.trim()].length >= 1 && [...name.trim()].length <= 24;
+
+  const join = async () => {
+    setBusy(true); setError(''); setNameTaken(false);
+    try { await joinRoom(code, name.trim()); }
+    catch (e) {
+      const c = e instanceof ApiError ? e.code : 'NETWORK';
+      setError(errorText(c));
+      setNameTaken(c === 'NAME_TAKEN');
+    } finally { setBusy(false); }
+  };
+  const reclaim = async () => {
+    setBusy(true); setError('');
+    try { await requestReclaim(code, name.trim()); setReclaimSent(true); }
+    catch (e) { setError(errorText(e instanceof ApiError ? e.code : 'NETWORK')); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div className="screen">
+      <Plaque>加入房間</Plaque>
+      <div className="panel">
+        <div className="code6">{code}</div>
+        <div className="summary">
+          {mode && <span>{MODE_NAME[mode]}</span>}
+          <span>{seatsTaken} / 8 人</span>
+          <span>{view.phase === 'lobby' ? '等待開始' : '遊戲進行中（加入後下一輪開始玩）'}</span>
+        </div>
+        {reclaimSent ? (
+          <div className="banner">已送出回座申請，等待主控核准…</div>
+        ) : (
+          <>
+            <label className="field"><span>你的暱稱（1–24 字）</span>
+              <input className="input" maxLength={24} value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：阿華" />
+            </label>
+            {error && <p className="error">{error}</p>}
+            <button type="button" className="btn-gold btn-block" disabled={!valid || busy} onClick={join}>加入</button>
+            {nameTaken && (
+              <>
+                <p className="hint">如果你換了手機或瀏覽器，原本就在這個房間，可以申請回到原座位。</p>
+                <button type="button" className="btn-line btn-block" disabled={busy} onClick={reclaim}>申請回到「{name.trim()}」的座位</button>
+              </>
+            )}
+          </>
+        )}
+      </div>
+      <button type="button" className="btn-link" onClick={() => navigate('/')}>回到首頁</button>
+    </div>
+  );
+}
+
+// ───────── 等待區 ─────────
+
+type Send = (cmd: Command, okText?: string) => Promise<boolean>;
+
+function Lobby({ view, send, serverNow, toast }: { view: View; send: Send; serverNow: () => number; toast: (t: string, ok?: boolean) => void }) {
+  const me = view.members.find((m) => m.id === view.you.id)!;
+  const playing = view.members.filter((m) => m.status === 'playing');
+  const allReady = playing.length >= 3 && playing.length <= 8 && playing.every((m) => m.ready);
+  const forceAt = view.threePlayersSince !== null ? view.threePlayersSince + FORCE_START_AFTER : null;
+  const now = useNow(serverNow, view.you.isHost && forceAt !== null && !allReady);
+  const forceLeft = forceAt !== null ? Math.max(0, Math.ceil((forceAt - now) / 1000)) : null;
+  const s = view.settings;
+
+  const seats = Array.from({ length: 8 }, (_, i) => view.members.find((m) => m.seat === i + 1) ?? null);
+  const hostOnly = view.members.find((m) => m.status === 'host_only');
+
+  return (
+    <div className="screen">
+      <Plaque>等待區</Plaque>
+      <div className="summary">
+        <span>{MODE_NAME[s.mode]}</span><span>{HOST_MODE_NAME[s.hostMode]}</span><span>討論 {discussionText(s.discussionSeconds)}</span>
+      </div>
+
+      {view.pendingReclaims?.map((seat) => (
+        <div key={seat} className="banner row" style={{ alignItems: 'center' }}>
+          <span>有人申請回到 {seat} 號座位（{seats[seat - 1]?.name}）</span>
+          <button type="button" className="btn-line" style={{ flex: '0 0 auto' }} onClick={() => send({ type: 'approveSeatReclaim', seat }, '已核准回座')}>核准</button>
+        </div>
+      ))}
+
+      <div className="panel">
+        <h3>座位（{playing.length} / 8）</h3>
+        <div className="seats">
+          {seats.map((m, i) => m ? (
+            <div key={i} className={`seat${m.online ? '' : ' off'}${m.id === view.you.id ? ' me' : ''}`}>
+              <span className="no">{i + 1}</span>
+              <span className="nm">{m.name}{m.id === view.you.id && <span className="hint">（你）</span>}</span>
+              <span className="tags">
+                {m.isHost && <span className="tag host">主控</span>}
+                {m.status === 'waiting' ? <span className="tag wait">等待</span> : m.ready ? <span className="tag ok">已準備</span> : <span className="tag wait">未準備</span>}
+              </span>
+            </div>
+          ) : null)}
+          {seats.some((m) => !m) && <div className="seat empty">還有 {seats.filter((m) => !m).length} 個空位</div>}
+        </div>
+        {hostOnly && <p className="hint">主控：{hostOnly.name}（只主持，不參與遊戲）</p>}
+      </div>
+
+      {me.status === 'playing' && (
+        <button type="button" className={me.ready ? 'btn-line btn-block' : 'btn-gold btn-block'}
+          onClick={() => send({ type: 'setReady', ready: !me.ready })}>{me.ready ? '取消準備' : '準備好了'}</button>
+      )}
+      {me.status === 'waiting' && <div className="banner">座位已滿或遊戲已開始，你會在下一輪加入遊戲。</div>}
+
+      {view.you.isHost && (
+        <div className="panel">
+          <h3>開始遊戲</h3>
+          {allReady ? (
+            <button type="button" className="btn-gold btn-block" onClick={() => send({ type: 'startRound' })}>開始任務</button>
+          ) : (
+            <>
+              <p className="hint">需要 3–8 名玩家，且全員按下準備。</p>
+              {playing.length >= 3 && forceLeft !== null && (
+                <button type="button" className="btn-line btn-block" disabled={forceLeft > 0}
+                  onClick={() => { if (confirm('未準備的人會轉為等待，下一輪才加入。確定強制開始？')) void send({ type: 'forceStart' }); }}>
+                  {forceLeft > 0 ? `強制開始（${forceLeft} 秒後可用）` : '強制開始'}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      <ShareSheet code={view.code} onToast={toast} />
+    </div>
+  );
+}
+
+// ───────── 遊戲中（P3-2 起逐步完成） ─────────
+
+function InGame({ view }: { view: View }) {
+  const me = view.members.find((m) => m.id === view.you.id);
+  return (
+    <div className="screen center">
+      <Plaque>{PHASE_NAME[view.phase] ?? view.phase}</Plaque>
+      <div className="panel" style={{ width: '100%' }}>
+        <p style={{ margin: 0 }}>第 {view.round?.number ?? '-'} 輪進行中</p>
+        {me?.status === 'waiting' && <p className="hint">你會在下一輪加入遊戲。</p>}
+        <p className="hint">遊戲畫面將於 P3-2、P3-3 完成。目前可用 <a href="/dev.html">連線測試頁</a> 繼續操作。</p>
+      </div>
+    </div>
+  );
+}
+
+// ───────── 主控工具列 ─────────
+
+function HostToolbar({ view, send }: { view: View; send: Send }) {
+  const [sheet, setSheet] = useState<null | 'settings' | 'transfer' | 'remove'>(null);
+  const others = view.members.filter((m) => m.id !== view.you.id);
+  const inLobby = view.phase === 'lobby';
+  const closeRoom = () => { if (confirm('確定要關閉房間？所有人都會回到首頁。')) void send({ type: 'closeRoom' }); };
+
+  return (
+    <>
+      <div className="hostbar">
+        <details>
+          <summary>主控工具列</summary>
+          <div className="acts">
+            <div className="row">
+              {inLobby && <button type="button" className="btn-line" onClick={() => setSheet('settings')}>修改設定</button>}
+              {inLobby && <button type="button" className="btn-line" disabled={others.length === 0} onClick={() => setSheet('remove')}>移除玩家</button>}
+              <button type="button" className="btn-line" disabled={!others.some((m) => m.online)} onClick={() => setSheet('transfer')}>移交主控</button>
+              <button type="button" className="btn-line btn-danger" onClick={closeRoom}>關閉房間</button>
+            </div>
+          </div>
+        </details>
+      </div>
+      {sheet === 'settings' && <SettingsSheet view={view} send={send} onClose={() => setSheet(null)} />}
+      {sheet && sheet !== 'settings' && (
+        <Sheet onClose={() => setSheet(null)}>
+          <h3 style={{ margin: 0, color: 'var(--gold-hi)' }}>{sheet === 'transfer' ? '移交主控給…' : '移除玩家'}</h3>
+          {others.filter((m) => sheet === 'remove' || m.online).map((m) => (
+            <button key={m.id} type="button" className={`btn-line btn-block${sheet === 'remove' ? ' btn-danger' : ''}`}
+              onClick={async () => {
+                const ok = sheet === 'transfer'
+                  ? await send({ type: 'transferHost', targetId: m.id }, `已將主控移交給 ${m.name}`)
+                  : await send({ type: 'removePlayer', targetId: m.id }, `已移除 ${m.name}`);
+                if (ok) setSheet(null);
+              }}>
+              {m.seat ?? '–'} 號　{m.name}
+            </button>
+          ))}
+          <button type="button" className="btn-link" onClick={() => setSheet(null)}>取消</button>
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+function SettingsSheet({ view, send, onClose }: { view: View; send: Send; onClose: () => void }) {
+  const [settings, setSettings] = useState<Settings>(view.settings);
+  const meSeat = view.members.find((m) => m.id === view.you.id)?.seat ?? null;
+  const [hostPlays, setHostPlays] = useState(meSeat !== null);
+  return (
+    <Sheet onClose={onClose}>
+      <h3 style={{ margin: 0, color: 'var(--gold-hi)' }}>修改設定</h3>
+      <SettingsForm value={settings} onChange={setSettings} hostPlays={hostPlays} onHostPlays={setHostPlays} />
+      <button type="button" className="btn-gold btn-block"
+        onClick={async () => { if (await send({ type: 'updateSettings', settings, hostPlays }, '設定已更新')) onClose(); }}>儲存</button>
+      <button type="button" className="btn-link" onClick={onClose}>取消</button>
+    </Sheet>
+  );
+}

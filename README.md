@@ -5,7 +5,18 @@
 | 目錄 | 階段 | 內容 |
 |---|---|---|
 | `packages/game-core` | P1 ✅ | 純 TypeScript 遊戲核心：狀態機、可見範圍投影、52 個黃金測試 |
-| `worker/` | P2 ✅ | Worker 與 GameRoom Durable Object、WebSocket、斷線重連、計時；連線測試頁與部署說明見 `worker/README.md` |
-| `web/` | P3 起 | React + Vite 前端（待開發） |
+| `worker/` | P2 ✅（實機驗收通過） | Worker 與 GameRoom Durable Object、WebSocket、斷線重連、計時；`src/voice/` 為 P4 語音驗證 |
+| `web/` | P3-1 | React + Vite 前端：首頁、建房、加入、等待區、邀請分享、主控工具列；`public/dev.html` 連線測試頁、`public/spike.html` 語音驗證頁 |
 
 規格文件放在 `docs/`：規格文件 v1.1、P0a 規則凍結文件 v1.0、架構討論稿 v0.2。視覺規範見「606 情報局」設計系統。
+
+## 常用指令（在專案根目錄）
+
+| 指令 | 用途 |
+|---|---|
+| `npm install` | 安裝依賴 |
+| `npm test` | 執行所有測試 |
+| `npm run deploy` | 建置前端並部署到 Cloudflare |
+| `npm run dev:worker` ＋ `npm run dev:web` | 本機開發（兩個終端機） |
+
+部署教學：`docs/cloudflare-deploy.md`；語音驗證：`docs/voice-spike.md`。

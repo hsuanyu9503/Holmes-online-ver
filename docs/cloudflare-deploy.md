@@ -82,11 +82,14 @@ npx wrangler whoami
 
 ## 5. 第一次部署
 
-還在 `worker` 資料夾裡，輸入：
+回到專案根目錄（`Holmes-online-ver`），輸入：
 
 ```bash
-npx wrangler deploy
+cd ..
+npm run deploy
 ```
+
+> `npm run deploy` 會先建置前端畫面（web），再部署 Worker。P3 起前端獨立成 `web/` 資料夾，**請一律在專案根目錄用 `npm run deploy` 部署**，不要再到 `worker` 資料夾直接 `npx wrangler deploy`（那樣會漏掉前端）。
 
 **第一次部署會問你要取什麼子網域**（`xxx.workers.dev` 的 `xxx`）：
 
@@ -111,7 +114,9 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 會印出一長串 64 個字元的英數字，**全部複製起來**。接著輸入：
 
 ```bash
+cd worker
 npx wrangler secret put TOKEN_SECRET
+cd ..
 ```
 
 它會要你輸入值：貼上剛才那串字，按 Enter。看到 `Success` 就完成，馬上生效，不用重新部署。
@@ -122,7 +127,7 @@ npx wrangler secret put TOKEN_SECRET
 
 ## 7. 打開網頁驗收
 
-用瀏覽器打開第 5 步的網址，會看到「**P2 連線測試頁**」。
+用瀏覽器打開第 5 步的網址，會看到遊戲首頁（P3-1 起）。舊的 P2 連線測試頁仍可用：網址後面加 `/dev.html`。
 
 驗收方式（找 3 台以上裝置，或同一台電腦開不同瀏覽器，例如 Chrome、Edge、Safari、無痕視窗）：
 
@@ -142,8 +147,7 @@ npx wrangler secret put TOKEN_SECRET
 ```bash
 git pull
 npm install
-cd worker
-npx wrangler deploy
+npm run deploy
 ```
 
 ---
