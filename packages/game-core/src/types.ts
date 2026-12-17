@@ -148,6 +148,8 @@ export interface State {
   roundCounter: number;
   /** 本循環已抽過的題組 */
   usedDecks: string[];
+  /** 上一輪第一個發言的座位（避免連續兩輪同一人先講） */
+  lastFirstSpeaker?: number | null;
   /** 主控帶入的自訂題組快照（不投影給任何人） */
   customDecks?: CustomDeck[];
   /** 帶入題組的帳號顯示名稱 */
