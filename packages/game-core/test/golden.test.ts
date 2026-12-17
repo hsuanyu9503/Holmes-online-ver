@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ALL_CODES, DECKS, buildCodeMap, codeForDice, codeToIndex, diceOffset, drawDeck, nextDeadline, project, validateDeck, scriptedRng, seededRng,
+  ALL_CODES, DECKS, clueOrderFor, buildCodeMap, codeForDice, codeToIndex, diceOffset, drawDeck, nextDeadline, project, validateDeck, scriptedRng, seededRng,
   shuffle, type View,
 } from '../src/index.ts';
 import { Game, T0 } from './helpers.ts';
@@ -147,12 +147,13 @@ function seats2357() {
   for (const id of ['a1', 'a4', 'a6']) g.ok('h', { type: 'removePlayer', targetId: id });
   return g;
 }
-test('G18 座位 2、3、5、7，起始座位 5 → 5→7→2→3', () => {
+test('G18 座位 2、3、5、7，整個打亂：首位 5，其餘洗牌 → 5→3→7→2', () => {
   const g = seats2357();
-  g.toClue(scriptedRng([2])); // seats[2] = 5
-  assert.deepEqual(g.s.round!.clueOrder, [5, 7, 2, 3]);
+  // 首位 = seats[2] = 5；其餘 [2,3,7] 洗牌：j=0 → [7,3,2]，j=0 → [3,7,2]
+  g.toClue(scriptedRng([2, 0, 0]));
+  assert.deepEqual(g.s.round!.clueOrder, [5, 3, 7, 2]);
   g.finishClues();
-  assert.deepEqual(g.s.round!.clues.map((c) => c.seat), [5, 7, 2, 3]);
+  assert.deepEqual(g.s.round!.clues.map((c) => c.seat), [5, 3, 7, 2]);
 });
 test('G19 非當前座位提交 → NOT_YOUR_TURN', () => {
   const g = new Game(); g.addPlayers(3); g.toClue();
@@ -574,4 +575,36 @@ test('G56 公共螢幕金鑰：只有主控在現場模式可產生；只投影�
   assert.equal(g.view('p2').screenKey, undefined);
   g.ok('h', { type: 'rotateScreenKey' });
   assert.notEqual(g.view('h').screenKey, k1);
+});
+
+test('G57 連續多輪：首位不連續重複、每輪都是全部座位、相鄰關係會改變', () => {
+  const g = new Game({ seed: 7 }); g.addPlayers(4);
+  const orders: number[][] = [];
+  for (let k = 0; k < 30; k++) {
+    g.toClue();
+    const order = [...g.s.round!.clueOrder];
+    assert.deepEqual([...order].sort((a, b) => a - b), [...g.s.round!.seats]);
+    if (orders.length) assert.notEqual(order[0], orders[orders.length - 1][0], `第 ${k + 1} 輪首位與上一輪相同`);
+    orders.push(order);
+    g.finishClues();
+    g.ok('h', { type: 'controlDiscussion', action: 'end' });
+    g.voteAllFor(g.undercoverSeat());
+    g.toGuessFromResult();
+    g.ok(g.undercoverId(), { type: 'skipGuess' });
+    g.ok('h', { type: 'nextRound' });
+  }
+  // 舊規則下「誰接在誰後面」永遠固定；新規則應出現多種接續關係
+  const pairs = new Set(orders.flatMap((o) => o.slice(1).map((x, i) => `${o[i]}>${x}`)));
+  assert.ok(pairs.size > 4, `接續關係只有 ${pairs.size} 種`);
+});
+
+test('G58 clueOrderFor：上一輪首位被排除；只有一人時仍可排入', () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const o = clueOrderFor([1, 2, 3], 2, seededRng(seed));
+    assert.notEqual(o[0], 2);
+    assert.deepEqual([...o].sort(), [1, 2, 3]);
+  }
+  assert.deepEqual(clueOrderFor([4], 4, seededRng(1)), [4]);
+  // 上一輪首位已離開：照常從全部座位抽
+  assert.deepEqual([...clueOrderFor([1, 3], 2, seededRng(3))].sort(), [1, 3]);
 });

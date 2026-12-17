@@ -2,7 +2,7 @@
 // reduce() 是純函式：不讀時鐘、不產生亂數，一律由 ctx 注入。
 
 import type {
-  Command, Ctx, Effect, Envelope, ErrorCode, Member, ReduceOutput, Result, RoundState, Settings, State, VoteResult,
+  Command, Ctx, Effect, Envelope, ErrorCode, Member, ReduceOutput, Result, Rng, RoundState, Settings, State, VoteResult,
 } from './types.ts';
 import { buildCodeMap, codeForDice, codeToIndex, rollDice } from './codes.ts';
 import { DECK_RULES, deckPool, drawDeck, validateDeck } from './decks.ts';
@@ -500,13 +500,22 @@ function doRoll(r: Run, now: number) {
 
 function enterClue(r: Run, now: number) {
   const rd = round(r);
-  const start = rd.seats[r.ctx.rng.int(rd.seats.length)];
-  const i = rd.seats.indexOf(start);
-  rd.clueOrder = [...rd.seats.slice(i), ...rd.seats.slice(0, i)];
+  rd.clueOrder = clueOrderFor(rd.seats, r.s.lastFirstSpeaker ?? null, r.ctx.rng);
+  r.s.lastFirstSpeaker = rd.clueOrder[0];
   rd.clueIndex = 0;
   rd.phaseEnteredAt = now;
   r.s.phase = 'clue';
   startTurn(r, now);
+}
+
+/**
+ * 每輪整個打亂發言順序；上一輪第一個發言的人，這一輪不會再第一個講（只有一人時例外）。
+ * 首位不同就保證整體順序和上一輪不同。
+ */
+export function clueOrderFor(seats: readonly number[], lastFirst: number | null, rng: Rng): number[] {
+  const candidates = seats.length > 1 ? seats.filter((x) => x !== lastFirst) : [...seats];
+  const first = candidates[rng.int(candidates.length)];
+  return [first, ...shuffle(seats.filter((x) => x !== first), rng)];
 }
 
 function currentTurnSeat(r: Run): number {
